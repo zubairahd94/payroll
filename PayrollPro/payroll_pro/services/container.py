@@ -1,0 +1,28 @@
+"""Application service container wiring database, repositories, and services."""
+
+from __future__ import annotations
+
+from payroll_pro.config import AppPaths
+from payroll_pro.database.connection import DatabaseManager
+from payroll_pro.database.schema import initialize_database
+from payroll_pro.services.audit_service import AuditService
+from payroll_pro.services.auth_service import AuthService
+from payroll_pro.services.backup_service import BackupService
+from payroll_pro.services.dashboard_service import DashboardService
+from payroll_pro.services.user_service import UserService
+
+
+class AppContext:
+    """Central dependency container passed to UI dialogs and pages."""
+
+    def __init__(self, paths: AppPaths | None = None) -> None:
+        self.paths = paths or AppPaths.default()
+        self.paths.ensure_directories()
+        self.db = DatabaseManager(self.paths.db_path)
+        initialize_database(self.db)
+
+        self.audit = AuditService(self.db)
+        self.auth = AuthService(self.db, self.audit)
+        self.users = UserService(self.db, self.audit)
+        self.backups = BackupService(self.db, self.paths.backup_dir, self.audit)
+        self.dashboard = DashboardService(self.db, self.paths.backup_dir)

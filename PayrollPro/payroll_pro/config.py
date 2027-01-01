@@ -1,0 +1,57 @@
+"""Application configuration and constants for Payroll Pro."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+APP_NAME = "Payroll Pro"
+APP_SUBTITLE = "Desktop Payroll Management"
+APP_VERSION = "1.0.0 (Phase 1)"
+CURRENT_PHASE = 1
+
+COMPANY_NAME = "Reliance Poly Pack"
+DEPLOYMENT_MODE = "Single Computer"
+SALARY_PERIOD_TYPE = "Calendar Month"
+MAX_EMPLOYEES = 500
+
+DB_FILENAME = "payroll_pro.db"
+
+# Security & authentication policy
+PASSWORD_MIN_LENGTH = 8
+MAX_FAILED_LOGIN_ATTEMPTS = 5
+LOCKOUT_MINUTES = 15
+
+SCRYPT_N = 16384
+SCRYPT_R = 8
+SCRYPT_P = 1
+SCRYPT_DKLEN = 32
+SCRYPT_SALT_BYTES = 16
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+@dataclass(frozen=True)
+class AppPaths:
+    """Filesystem paths used by Payroll Pro at runtime."""
+
+    base_dir: Path
+    data_dir: Path
+    db_path: Path
+    backup_dir: Path
+
+    @classmethod
+    def default(cls, base_dir: Path | None = None) -> "AppPaths":
+        root = base_dir if base_dir is not None else PROJECT_ROOT
+        data_dir = root / "data"
+        backup_dir = root / "backups"
+        return cls(
+            base_dir=root,
+            data_dir=data_dir,
+            db_path=data_dir / DB_FILENAME,
+            backup_dir=backup_dir,
+        )
+
+    def ensure_directories(self) -> None:
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.backup_dir.mkdir(parents=True, exist_ok=True)

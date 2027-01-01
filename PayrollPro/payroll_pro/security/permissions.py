@@ -1,0 +1,169 @@
+"""Role-based access control (RBAC) permission registry and guards."""
+
+from __future__ import annotations
+
+from payroll_pro.exceptions import AuthorizationError
+from payroll_pro.models import PermissionDef, SessionContext
+
+
+class RoleCode:
+    ADMIN = "ADMIN"
+    PAYROLL_MANAGER = "PAYROLL_MANAGER"
+    DATA_ENTRY = "DATA_ENTRY"
+    VIEWER = "VIEWER"
+
+
+class Permission:
+    # Phase 1 active permissions
+    DASHBOARD_VIEW = "dashboard.view"
+    PASSWORD_CHANGE_OWN = "password.change_own"
+    SETTINGS_VIEW = "settings.view"
+    USERS_VIEW = "users.view"
+    USERS_MANAGE = "users.manage"
+    ROLES_VIEW = "roles.view"
+    AUDIT_VIEW = "audit.view"
+    BACKUP_CREATE = "backup.create"
+    BACKUP_RESTORE = "backup.restore"
+
+    # Planned future-phase permissions (seeded for transparency in the matrix)
+    MASTERS_MANAGE = "masters.manage"
+    EMPLOYEES_VIEW = "employees.view"
+    EMPLOYEES_MANAGE = "employees.manage"
+    SALARY_MANAGE = "salary.manage"
+    ADVANCES_VIEW = "advances.view"
+    ADVANCES_MANAGE = "advances.manage"
+    ATTENDANCE_VIEW = "attendance.view"
+    ATTENDANCE_MANAGE = "attendance.manage"
+    PAYROLL_VIEW = "payroll.view"
+    PAYROLL_PREPARE = "payroll.prepare"
+    PAYROLL_FINALIZE = "payroll.finalize"
+    REPORTS_VIEW = "reports.view"
+    REPORTS_EXPORT = "reports.export"
+
+
+PERMISSION_DEFINITIONS: tuple[PermissionDef, ...] = (
+    # Phase 1
+    PermissionDef(Permission.DASHBOARD_VIEW, "View Dashboard", "Core", "Access the main workspace dashboard.", 1),
+    PermissionDef(Permission.PASSWORD_CHANGE_OWN, "Change Own Password", "Account", "Update own login password.", 1),
+    PermissionDef(Permission.SETTINGS_VIEW, "View Company Settings", "Core", "View company and system configuration.", 1),
+    PermissionDef(Permission.USERS_VIEW, "View Users", "Administration", "View user accounts and account status.", 1),
+    PermissionDef(Permission.USERS_MANAGE, "Manage Users", "Administration", "Create, edit, reset passwords, and activate/deactivate users.", 1),
+    PermissionDef(Permission.ROLES_VIEW, "View Roles & Permissions", "Administration", "Inspect the role-based permission matrix.", 1),
+    PermissionDef(Permission.AUDIT_VIEW, "View Audit Logs", "Administration", "Browse and filter system audit logs.", 1),
+    PermissionDef(Permission.BACKUP_CREATE, "Create Backup", "Database", "Create and verify manual database backups.", 1),
+    PermissionDef(Permission.BACKUP_RESTORE, "Restore Backup", "Database", "Restore payroll_pro.db from a verified backup file.", 1),
+    # Planned future phases
+    PermissionDef(Permission.MASTERS_MANAGE, "Manage Masters", "Phase 2: Masters", "Manage departments, categories, and payment modes.", 2),
+    PermissionDef(Permission.EMPLOYEES_VIEW, "View Employees", "Phase 2: Employees", "View employee master records.", 2),
+    PermissionDef(Permission.EMPLOYEES_MANAGE, "Manage Employees", "Phase 2: Employees", "Add and edit employee master records.", 2),
+    PermissionDef(Permission.SALARY_MANAGE, "Manage Fixed Salary & Increments", "Phase 3: Compensation", "Configure fixed salary structures and increments.", 3),
+    PermissionDef(Permission.ADVANCES_VIEW, "View Advances", "Phase 3: Compensation", "View employee salary advances.", 3),
+    PermissionDef(Permission.ADVANCES_MANAGE, "Manage Advances", "Phase 3: Compensation", "Record and recover employee advances.", 3),
+    PermissionDef(Permission.ATTENDANCE_VIEW, "View Attendance & OT", "Phase 4: Attendance", "View monthly attendance and overtime entries.", 4),
+    PermissionDef(Permission.ATTENDANCE_MANAGE, "Enter Attendance & OT", "Phase 4: Attendance", "Record monthly attendance and overtime.", 4),
+    PermissionDef(Permission.PAYROLL_VIEW, "View Payroll", "Phase 5: Payroll", "View monthly payroll registers.", 5),
+    PermissionDef(Permission.PAYROLL_PREPARE, "Prepare Monthly Payroll", "Phase 5: Payroll", "Calculate monthly salary and statutory deductions.", 5),
+    PermissionDef(Permission.PAYROLL_FINALIZE, "Finalize Cash/Bank Payroll", "Phase 6: Finalisation", "Lock monthly payroll and finalize payouts.", 6),
+    PermissionDef(Permission.REPORTS_VIEW, "View Payslips & Reports", "Phase 6: Reports", "View payslips and statutory/register reports.", 6),
+    PermissionDef(Permission.REPORTS_EXPORT, "Export Reports", "Phase 6: Reports", "Export reports to Excel or PDF.", 6),
+)
+
+PERMISSION_PHASE_MAP: dict[str, int] = {p.code: p.phase for p in PERMISSION_DEFINITIONS}
+
+ROLE_DEFINITIONS: tuple[tuple[str, str, str], ...] = (
+    (
+        RoleCode.ADMIN,
+        "Administrator",
+        "Full system access including user management, audit logs, and database restore.",
+    ),
+    (
+        RoleCode.PAYROLL_MANAGER,
+        "Payroll Manager",
+        "Manages employees, payroll preparation, reports, audit review, and manual backups.",
+    ),
+    (
+        RoleCode.DATA_ENTRY,
+        "Data Entry",
+        "Operational data entry access for attendance, overtime, and viewing employee/advance info.",
+    ),
+    (
+        RoleCode.VIEWER,
+        "Viewer",
+        "Read-only access to dashboard, permissions matrix, and future payroll/report views.",
+    ),
+)
+
+ROLE_PERMISSION_MATRIX: dict[str, frozenset[str]] = {
+    RoleCode.ADMIN: frozenset(p.code for p in PERMISSION_DEFINITIONS),
+    RoleCode.PAYROLL_MANAGER: frozenset(
+        {
+            # Phase 1
+            Permission.DASHBOARD_VIEW,
+            Permission.PASSWORD_CHANGE_OWN,
+            Permission.SETTINGS_VIEW,
+            Permission.USERS_VIEW,
+            Permission.ROLES_VIEW,
+            Permission.AUDIT_VIEW,
+            Permission.BACKUP_CREATE,
+            # Future phases
+            Permission.MASTERS_MANAGE,
+            Permission.EMPLOYEES_VIEW,
+            Permission.EMPLOYEES_MANAGE,
+            Permission.SALARY_MANAGE,
+            Permission.ADVANCES_VIEW,
+            Permission.ADVANCES_MANAGE,
+            Permission.ATTENDANCE_VIEW,
+            Permission.ATTENDANCE_MANAGE,
+            Permission.PAYROLL_VIEW,
+            Permission.PAYROLL_PREPARE,
+            Permission.REPORTS_VIEW,
+            Permission.REPORTS_EXPORT,
+        }
+    ),
+    RoleCode.DATA_ENTRY: frozenset(
+        {
+            # Phase 1
+            Permission.DASHBOARD_VIEW,
+            Permission.PASSWORD_CHANGE_OWN,
+            Permission.SETTINGS_VIEW,
+            # Future phases
+            Permission.EMPLOYEES_VIEW,
+            Permission.ADVANCES_VIEW,
+            Permission.ATTENDANCE_VIEW,
+            Permission.ATTENDANCE_MANAGE,
+        }
+    ),
+    RoleCode.VIEWER: frozenset(
+        {
+            # Phase 1
+            Permission.DASHBOARD_VIEW,
+            Permission.PASSWORD_CHANGE_OWN,
+            Permission.SETTINGS_VIEW,
+            Permission.ROLES_VIEW,
+            # Future phases (read-only)
+            Permission.EMPLOYEES_VIEW,
+            Permission.ATTENDANCE_VIEW,
+            Permission.PAYROLL_VIEW,
+            Permission.REPORTS_VIEW,
+        }
+    ),
+}
+
+
+def get_permission_label(code: str) -> str:
+    for p in PERMISSION_DEFINITIONS:
+        if p.code == code:
+            return p.name
+    return code
+
+
+def require_permission(session: SessionContext | None, permission_code: str) -> SessionContext:
+    """Enforce that a valid session holds the requested permission."""
+    if session is None:
+        raise AuthorizationError("Authentication is required to perform this action.")
+    if not session.has_permission(permission_code):
+        label = get_permission_label(permission_code)
+        raise AuthorizationError(
+            f"Access denied: your role ({session.user.role_name}) does not have permission to '{label}'."
+        )
+    return session

@@ -1,0 +1,83 @@
+"""Dashboard aggregation service pulling live Phase 1 data from SQLite."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from pathlib import Path
+
+from payroll_pro.config import COMPANY_NAME, DEPLOYMENT_MODE, MAX_EMPLOYEES
+from payroll_pro.database.connection import DatabaseManager
+from payroll_pro.database.repositories import (
+    AuditRepository,
+    SettingsRepository,
+    UserRepository,
+)
+from payroll_pro.database.schema import get_schema_version
+from payroll_pro.models import DashboardSummary, SessionContext
+from payroll_pro.security.permissions import Permission, RoleCode, require_permission
+from payroll_pro.time_utils import current_salary_period_label
+
+
+class DashboardService:
+    """Computes real Phase 1 dashboard KPIs and system status."""
+
+    def __init__(
+        self,
+        db: DatabaseManager,
+        backup_dir: Path,
+        user_repo: UserRepository | None = None,
+        audit_repo: AuditRepository | None = None,
+        settings_repo: SettingsRepository | None = None,
+    ) -> None:
+        self._db = db
+        self._backup_dir = Path(backup_dir)
+        self._users = user_repo or UserRepository()
+        self._audit = audit_repo or AuditRepository()
+        self._settings = settings_repo or SettingsRepository()
+
+    def get_summary(self, session: SessionContext | None) -> DashboardSummary:
+        actor = require_permission(session, Permission.DASHBOARD_VIEW)
+        today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        can_view_audit = actor.has_permission(Permission.AUDIT_VIEW)
+
+        with self._db.connection() as conn:
+            settings = self._settings.get_all(conn)
+            users = self._users.list_users(conn)
+            total_users = len(users)
+            active_users = sum(1 for u in users if u.is_active)
+            inactive_users = total_users - active_users
+            locked_users = sum(1 for u in users if u.is_active and u.is_locked())
+            active_admins = self._users.count_active_by_role_code(conn, RoleCode.ADMIN)
+            total_audit = self._audit.count_all(conn)
+            today_audit = self._audit.count_since_date(conn, today_utc)
+            recent_logs = self._audit.recent(conn, limit=8) if can_view_audit else []
+
+        ok, integrity = self._db.check_integrity()
+        total_backups = len(list(self._backup_dir.glob("*.db"))) if self._backup_dir.exists() else 0
+
+        try:
+            max_emp = int(settings.get("max_employees", str(MAX_EMPLOYEES)))
+        except ValueError:
+            max_emp = MAX_EMPLOYEES
+
+        return DashboardSummary(
+            company_name=settings.get("company_name", COMPANY_NAME),
+            salary_period_label=current_salary_period_label(),
+            max_employees=max_emp,
+            deployment_mode=settings.get("deployment_mode", DEPLOYMENT_MODE),
+            schema_version=get_schema_version(self._db),
+            total_users=total_users,
+            active_users=active_users,
+            inactive_users=inactive_users,
+            locked_users=locked_users,
+            active_admins=active_admins,
+            total_audit_events=total_audit,
+            today_audit_events=today_audit,
+            db_path=str(self._db.db_path.resolve()),
+            db_size_bytes=self._db.file_size_bytes(),
+            db_integrity="Healthy" if ok else f"Issue: {integrity}",
+            last_backup_at=settings.get("last_backup_at") or None,
+            last_backup_file=settings.get("last_backup_file") or None,
+            total_backups=total_backups,
+            recent_logs=recent_logs,
+        )
