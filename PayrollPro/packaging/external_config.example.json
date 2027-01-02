@@ -1,0 +1,6 @@
+{
+  "_comment": "Optional external configuration file. Copy to %LOCALAPPDATA%\\PayrollPro\\config.json on Windows (or $PAYROLL_PRO_HOME/config.json).",
+  "data_dir": "",
+  "backup_dir": "",
+  "archive_dir": ""
+}

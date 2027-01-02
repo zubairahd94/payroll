@@ -5,9 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -20,12 +21,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from payroll_pro.config import APP_NAME, COMPANY_NAME
+from payroll_pro.config import APP_NAME, COMPANY_NAME, resource_root
+from payroll_pro.exceptions import PayrollProError
 from payroll_pro.models import SessionContext
 from payroll_pro.security.permissions import Permission
 from payroll_pro.services.container import AppContext
 from payroll_pro.time_utils import current_salary_period_label
 from payroll_pro.ui import theme
+from payroll_pro.ui.dialogs.about_dialog import AboutDialog, ReleaseNotesDialog, ShortcutsDialog
 from payroll_pro.ui.icons import render_icon
 from payroll_pro.ui.pages.advance_recovery_page import AdvanceRecoveryPage
 from payroll_pro.ui.pages.advance_schedules_page import AdvanceSchedulesPage
@@ -88,8 +91,12 @@ class MainWindow(QMainWindow):
         self._ctx.auth.set_session(session)
 
         self.setWindowTitle(f"{APP_NAME} — {COMPANY_NAME}")
+        icon_file = resource_root() / "assets" / "payroll_pro.png"
+        if icon_file.is_file():
+            self.setWindowIcon(QIcon(str(icon_file)))
         self.resize(1360, 840)
         self.setMinimumSize(1024, 680)
+        self._build_menu_bar()
 
         self._nav_items: list[NavItem] = [
             NavItem("dashboard", "Dashboard", "Core  /  Dashboard", "dashboard", "CORE", Permission.DASHBOARD_VIEW, shortcut="Alt+1"),
@@ -379,6 +386,95 @@ class MainWindow(QMainWindow):
         page = self._stack.currentWidget()
         if page is not None and hasattr(page, "refresh"):
             page.refresh()
+
+    def _build_menu_bar(self) -> None:
+        mb = self.menuBar()
+        mb.setStyleSheet(
+            f"QMenuBar {{ background: #FFFFFF; color: {theme.TEXT_PRIMARY}; border-bottom: 1px solid {theme.BORDER}; padding: 2px 6px; font-size: 12px; }}"
+            f"QMenuBar::item {{ padding: 4px 10px; border-radius: 4px; }}"
+            f"QMenuBar::item:selected {{ background: {theme.PRIMARY_SOFT}; color: {theme.PRIMARY_PRESSED}; }}"
+        )
+
+        # File menu
+        file_menu = mb.addMenu("&File")
+        refresh_act = QAction("&Refresh Current Page", self)
+        refresh_act.triggered.connect(self._refresh_current_page)
+        file_menu.addAction(refresh_act)
+
+        if self._session.has_permission(Permission.BACKUP_CREATE):
+            backup_act = QAction("&Backup & Restore...", self)
+            backup_act.triggered.connect(lambda: self.navigate_to("backup"))
+            file_menu.addAction(backup_act)
+
+        file_menu.addSeparator()
+        signout_act = QAction("&Sign Out", self)
+        signout_act.triggered.connect(self._on_logout_clicked)
+        file_menu.addAction(signout_act)
+        exit_act = QAction("E&xit", self)
+        exit_act.triggered.connect(self.close)
+        file_menu.addAction(exit_act)
+
+        # Tools menu
+        tools_menu = mb.addMenu("&Tools")
+        health_act = QAction("Check Database &Integrity", self)
+        health_act.triggered.connect(self._on_quick_integrity_check)
+        tools_menu.addAction(health_act)
+        if self._session.has_permission(Permission.BACKUP_CREATE):
+            pre_upd_act = QAction("Create &Pre-Update Safety Backup", self)
+            pre_upd_act.triggered.connect(self._on_pre_update_backup)
+            tools_menu.addAction(pre_upd_act)
+        compat_act = QAction("Check Update &Compatibility (Local Manifest)...", self)
+        compat_act.triggered.connect(self._on_check_update_manifest)
+        tools_menu.addAction(compat_act)
+
+        # Help menu
+        help_menu = mb.addMenu("&Help")
+        sc_act = QAction("&Keyboard Shortcuts", self)
+        sc_act.triggered.connect(lambda: ShortcutsDialog(self).exec())
+        help_menu.addAction(sc_act)
+        rn_act = QAction("&Release Notes", self)
+        rn_act.triggered.connect(
+            lambda: ReleaseNotesDialog(self._ctx.updates.load_release_notes(), self).exec()
+        )
+        help_menu.addAction(rn_act)
+        help_menu.addSeparator()
+        about_act = QAction(f"&About {APP_NAME}", self)
+        about_act.triggered.connect(lambda: AboutDialog(self._ctx, self).exec())
+        help_menu.addAction(about_act)
+
+    def _on_quick_integrity_check(self) -> None:
+        ok, msg = self._ctx.backups.run_health_check(self._session)
+        if ok:
+            QMessageBox.information(self, "Database Integrity", "Active payroll_pro.db passed PRAGMA integrity_check (ok).")
+        else:
+            QMessageBox.critical(self, "Database Integrity Issue", f"Integrity check reported:\n{msg}")
+
+    def _on_pre_update_backup(self) -> None:
+        try:
+            info = self._ctx.updates.prepare_for_update(self._session)
+            QMessageBox.information(
+                self,
+                "Pre-Update Safety Backup",
+                f"Verified pre-update safety backup created:\n\n{info.file_path}\n\nSHA-256: {info.sha256[:24]}…",
+            )
+        except PayrollProError as exc:
+            QMessageBox.warning(self, "Backup Failed", str(exc))
+
+    def _on_check_update_manifest(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Select Local Update Manifest (JSON)", str(self._ctx.paths.base_dir), "JSON Files (*.json)"
+        )
+        if not path:
+            return
+        try:
+            res = self._ctx.updates.check_compatibility(path)
+        except PayrollProError as exc:
+            QMessageBox.warning(self, "Update Compatibility Check", str(exc))
+            return
+        if res.is_compatible:
+            QMessageBox.information(self, f"Update Check — {res.status}", res.message)
+        else:
+            QMessageBox.warning(self, f"Update Check — {res.status}", res.message)
 
     def _on_database_restored(self, message: str) -> None:
         self._ctx.auth.set_session(None)

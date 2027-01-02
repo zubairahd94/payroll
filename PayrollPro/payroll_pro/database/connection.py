@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -24,6 +25,11 @@ class DatabaseManager:
         try:
             self.ensure_parent_dir()
             conn = sqlite3.connect(str(self.db_path), timeout=10.0)
+            if os.name != "nt" and self.db_path.exists():
+                try:
+                    os.chmod(self.db_path, 0o600)
+                except OSError:
+                    pass
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys = ON;")
             conn.execute("PRAGMA busy_timeout = 5000;")

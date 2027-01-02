@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import sqlite3
 from datetime import datetime
 from pathlib import Path
 
+from payroll_pro.config import DEFAULT_AUTO_BACKUP_ENABLED, DEFAULT_AUTO_BACKUP_KEEP_COUNT
 from payroll_pro.database.connection import DatabaseManager
 from payroll_pro.database.repositories import BackupRepository, SettingsRepository
 from payroll_pro.database.schema import REQUIRED_TABLES, initialize_database
-from payroll_pro.exceptions import BackupRestoreError
+from payroll_pro.exceptions import BackupRestoreError, ValidationError
 from payroll_pro.models import BackupInfo, SessionContext
 from payroll_pro.security.permissions import Permission, require_permission
 from payroll_pro.services.audit_service import AuditService
@@ -25,8 +27,17 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _secure_file_mode(path: Path) -> None:
+    """Restrict backup file permissions to owner-only on POSIX systems (safe no-op on Windows)."""
+    if os.name != "nt":
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+
+
 class BackupService:
-    """Provides consistent online SQLite backups and validated restores."""
+    """Provides consistent online SQLite backups (manual, auto, pre-update) and validated restores."""
 
     def __init__(
         self,
@@ -89,7 +100,14 @@ class BackupService:
         except sqlite3.Error as exc:
             return False, f"SQLite validation failed: {exc}"
 
-    def _perform_online_backup(self, dest_path: Path, *, backup_type: str, actor: SessionContext, notes: str = "") -> BackupInfo:
+    def _perform_online_backup(
+        self,
+        dest_path: Path,
+        *,
+        backup_type: str,
+        actor: SessionContext | None,
+        notes: str = "",
+    ) -> BackupInfo:
         dest_path.parent.mkdir(parents=True, exist_ok=True)
         if not self._db.db_path.exists():
             raise BackupRestoreError("Active database file does not exist.")
@@ -119,6 +137,7 @@ class BackupService:
                 raise BackupRestoreError(f"Backup verification failed: {status_msg}")
 
             tmp_path.replace(dest_path)
+            _secure_file_mode(dest_path)
         except sqlite3.Error as exc:
             tmp_path.unlink(missing_ok=True)
             raise BackupRestoreError(f"Failed to create backup: {exc}") from exc
@@ -129,8 +148,15 @@ class BackupService:
         now = utc_now_iso()
         size_bytes = dest_path.stat().st_size
         checksum = _sha256_file(dest_path)
+        actor_id = actor.user.id if actor is not None else None
+        actor_name = actor.user.username if actor is not None else "system"
 
-        if backup_type == "MANUAL":
+        if backup_type in ("MANUAL", "AUTO", "PRE_UPDATE"):
+            audit_action = {
+                "MANUAL": "BACKUP_CREATED",
+                "AUTO": "AUTO_BACKUP_CREATED",
+                "PRE_UPDATE": "PRE_UPDATE_BACKUP_CREATED",
+            }[backup_type]
             with self._db.transaction() as conn:
                 self._backups.record(
                     conn,
@@ -140,21 +166,24 @@ class BackupService:
                     size_bytes=size_bytes,
                     sha256=checksum,
                     integrity_status="ok",
-                    created_by=actor.user.id,
+                    created_by=actor_id,
                     created_at=now,
                     notes=notes,
                 )
-                self._settings.set(conn, "last_backup_at", now, now, actor.user.id)
-                self._settings.set(conn, "last_backup_file", dest_path.name, now, actor.user.id)
+                self._settings.set(conn, "last_backup_at", now, now, actor_id)
+                self._settings.set(conn, "last_backup_file", dest_path.name, now, actor_id)
+                if backup_type == "AUTO":
+                    self._settings.set(conn, "last_auto_backup_date", datetime.now().strftime("%Y-%m-%d"), now, actor_id)
                 self._audit.log(
                     conn,
-                    action="BACKUP_CREATED",
-                    actor_user_id=actor.user.id,
-                    actor_username=actor.user.username,
+                    action=audit_action,
+                    actor_user_id=actor_id,
+                    actor_username=actor_name,
                     entity_type="database",
                     entity_id=dest_path.name,
                     status="SUCCESS",
                     details={
+                        "backup_type": backup_type,
                         "file_path": str(dest_path.resolve()),
                         "size_bytes": size_bytes,
                         "sha256": checksum,
@@ -170,7 +199,7 @@ class BackupService:
             sha256=checksum,
             integrity_status="ok",
             created_at=now,
-            created_by_name=actor.user.username,
+            created_by_name=actor_name,
             notes=notes,
         )
 
@@ -324,7 +353,11 @@ class BackupService:
                 resolved = str(path.resolve())
                 if resolved not in by_path:
                     stat = path.stat()
-                    btype = "PRE_RESTORE" if "pre_restore" in path.name else "MANUAL"
+                    btype = (
+                        "PRE_RESTORE" if "pre_restore" in path.name
+                        else ("PRE_UPDATE" if "pre_update" in path.name
+                              else ("AUTO" if "auto_backup" in path.name else "MANUAL"))
+                    )
                     mtime_iso = datetime.fromtimestamp(stat.st_mtime).astimezone().replace(microsecond=0).isoformat()
                     by_path[resolved] = BackupInfo(
                         file_name=path.name,
@@ -341,6 +374,122 @@ class BackupService:
         items = list(by_path.values())
         items.sort(key=lambda b: b.created_at, reverse=True)
         return items
+
+    def get_auto_backup_settings(self, session: SessionContext | None = None) -> tuple[bool, int, str]:
+        """Return (enabled, keep_count, last_auto_backup_date)."""
+        if session is not None and not (
+            session.has_permission(Permission.BACKUP_CREATE)
+            or session.has_permission(Permission.DASHBOARD_VIEW)
+        ):
+            require_permission(session, Permission.BACKUP_CREATE)
+        with self._db.connection() as conn:
+            raw = self._settings.get_all(conn)
+        enabled_str = raw.get("auto_backup_enabled", "1" if DEFAULT_AUTO_BACKUP_ENABLED else "0")
+        enabled = str(enabled_str).strip() in ("1", "true", "True", "yes")
+        try:
+            keep = int(raw.get("auto_backup_keep_count", str(DEFAULT_AUTO_BACKUP_KEEP_COUNT)))
+        except ValueError:
+            keep = DEFAULT_AUTO_BACKUP_KEEP_COUNT
+        keep = max(1, min(365, keep))
+        last_date = str(raw.get("last_auto_backup_date", "") or "")
+        return enabled, keep, last_date
+
+    def update_auto_backup_settings(
+        self,
+        session: SessionContext | None,
+        *,
+        enabled: bool,
+        keep_count: int,
+    ) -> tuple[bool, int]:
+        actor = require_permission(session, Permission.BACKUP_CREATE)
+        keep = int(keep_count)
+        if not (1 <= keep <= 365):
+            raise ValidationError("Auto-backup retention count must be between 1 and 365.")
+        now = utc_now_iso()
+        with self._db.transaction() as conn:
+            self._settings.set(conn, "auto_backup_enabled", "1" if enabled else "0", now, actor.user.id)
+            self._settings.set(conn, "auto_backup_keep_count", str(keep), now, actor.user.id)
+            self._audit.log(
+                conn,
+                action="AUTO_BACKUP_POLICY_UPDATED",
+                actor_user_id=actor.user.id,
+                actor_username=actor.user.username,
+                entity_type="database",
+                entity_id="auto_backup_policy",
+                status="SUCCESS",
+                details={"enabled": bool(enabled), "keep_count": keep},
+            )
+        return bool(enabled), keep
+
+    def _prune_auto_backups(self, keep_count: int) -> None:
+        """Delete oldest AUTO backup files exceeding keep_count (NEVER touches MANUAL/PRE_RESTORE/PRE_UPDATE)."""
+        if not self._backup_dir.exists():
+            return
+        auto_files = sorted(
+            self._backup_dir.glob("payroll_pro_auto_backup_*.db"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        for old in auto_files[keep_count:]:
+            try:
+                old.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    def run_auto_backup_if_due(
+        self,
+        session: SessionContext | None = None,
+        *,
+        force: bool = False,
+    ) -> BackupInfo | None:
+        """Create a daily automatic backup if enabled and not yet created today."""
+        if not self._db.db_path.exists():
+            return None
+        enabled, keep_count, last_date = self.get_auto_backup_settings(None)
+        if not enabled and not force:
+            return None
+        today = datetime.now().strftime("%Y-%m-%d")
+        if last_date == today and not force:
+            return None
+
+        self._backup_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        dest = self._backup_dir / f"payroll_pro_auto_backup_{stamp}.db"
+        counter = 1
+        while dest.exists():
+            dest = self._backup_dir / f"payroll_pro_auto_backup_{stamp}_{counter}.db"
+            counter += 1
+        info = self._perform_online_backup(
+            dest,
+            backup_type="AUTO",
+            actor=session,
+            notes=f"Automatic daily backup ({today})",
+        )
+        self._prune_auto_backups(keep_count)
+        return info
+
+    def create_pre_update_backup(
+        self,
+        session: SessionContext | None,
+        *,
+        target_version: str = "",
+    ) -> BackupInfo:
+        """Create a verified PRE_UPDATE safety backup before installing a future release."""
+        actor = require_permission(session, Permission.BACKUP_CREATE)
+        self._backup_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        ver_tag = f"_v{target_version.strip().replace('.', '_')}" if target_version.strip() else ""
+        dest = self._backup_dir / f"payroll_pro_pre_update{ver_tag}_{stamp}.db"
+        counter = 1
+        while dest.exists():
+            dest = self._backup_dir / f"payroll_pro_pre_update{ver_tag}_{stamp}_{counter}.db"
+            counter += 1
+        note = (
+            f"Safety backup before updating to v{target_version.strip()}"
+            if target_version.strip()
+            else "Safety backup before application update"
+        )
+        return self._perform_online_backup(dest, backup_type="PRE_UPDATE", actor=actor, notes=note)
 
     def run_health_check(self, session: SessionContext | None) -> tuple[bool, str]:
         if session is None:

@@ -80,4 +80,4 @@ def test_migrate_v3_to_v4_preserves_data_and_has_no_hardcoded_hours_or_rates(tmp
         assert row["ot_rate_holiday_paise"] == 0
 
         phase_val = conn.execute("SELECT value FROM app_settings WHERE key = 'app_phase'").fetchone()[0]
-        assert phase_val == "6"
+        assert phase_val == "7"

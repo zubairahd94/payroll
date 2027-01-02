@@ -216,7 +216,9 @@ class BrandPanel(QFrame):
         layout.setContentsMargins(30, 34, 30, 30)
         layout.setSpacing(14)
 
-        badge = make_badge("PHASE 1 FOUNDATION", "info")
+        from payroll_pro.config import APP_VERSION
+
+        badge = make_badge(f"RELEASE v{APP_VERSION}", "info")
         badge.setStyleSheet(
             "background-color: #1E3A8A; color: #BFDBFE; border: 1px solid #3B82F6;"
             "border-radius: 10px; padding: 3px 10px; font-size: 10px; font-weight: 700;"
@@ -251,7 +253,7 @@ class BrandPanel(QFrame):
         bullets = [
             "SQLite local database (payroll_pro.db)",
             "Role-based access control & audit logs",
-            "Verified manual backup & restore",
+            "Automatic & manual verified backups",
         ]
         for b in bullets:
             lbl = QLabel(f"•  {b}")

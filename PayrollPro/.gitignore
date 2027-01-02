@@ -7,11 +7,16 @@ data/
 backups/
 archive/
 exports/
+build/
+dist/
+installer/output/
+*.exe
 *.db
 *.db-wal
 *.db-shm
 build/
 dist/
 *.spec
+!PayrollPro.spec
 .vscode/
 .idea/

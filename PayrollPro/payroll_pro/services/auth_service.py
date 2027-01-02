@@ -79,8 +79,9 @@ class AuthService:
         full_name: str,
         password: str,
         confirm_password: str,
+        company_setup: dict[str, str | bool] | None = None,
     ) -> SessionContext:
-        """Create the very first Administrator account atomically."""
+        """Create the very first Administrator account atomically (never resets existing accounts)."""
         clean_username = validate_username(username)
         clean_name = validate_full_name(full_name)
         if password != confirm_password:
@@ -109,6 +110,37 @@ class AuthService:
             self._users.record_login_success(conn, user_id, now)
             user = self._users.get_by_id(conn, user_id)
             assert user is not None
+
+            if company_setup:
+                co_name = str(company_setup.get("company_name", "")).strip()
+                co_addr = str(company_setup.get("company_address", "")).strip()
+                co_phone = str(company_setup.get("company_phone", "")).strip()
+                co_email = str(company_setup.get("company_email", "")).strip()
+                fy_label = str(company_setup.get("financial_year", "")).strip()
+                auto_bak = "1" if company_setup.get("auto_backup_enabled", True) else "0"
+
+                if co_name:
+                    conn.execute(
+                        "INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES ('company_name', ?, ?, ?) "
+                        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
+                        (co_name, now, user.id),
+                    )
+                    conn.execute(
+                        "UPDATE payslip_settings SET company_name = ?, company_address = ?, company_phone = ?, company_email = ?, updated_by = ?, updated_at = ? WHERE id = 1",
+                        (co_name, co_addr, co_phone, co_email, user.id, now),
+                    )
+                if fy_label:
+                    conn.execute(
+                        "INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES ('financial_year', ?, ?, ?) "
+                        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
+                        (fy_label, now, user.id),
+                    )
+                conn.execute(
+                    "INSERT INTO app_settings (key, value, updated_at, updated_by) VALUES ('auto_backup_enabled', ?, ?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
+                    (auto_bak, now, user.id),
+                )
+
             self._audit.log(
                 conn,
                 action="INITIAL_ADMIN_CREATED",

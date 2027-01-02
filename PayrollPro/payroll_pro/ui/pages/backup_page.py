@@ -7,6 +7,7 @@ from typing import Callable
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QCheckBox,
     QFileDialog,
     QHBoxLayout,
     QHeaderView,
@@ -14,6 +15,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QSpinBox,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -38,7 +40,7 @@ def _fmt_size(n: int) -> str:
 
 
 class BackupPage(QWidget):
-    """Provides verified manual SQLite backups and safe restore workflows."""
+    """Provides verified manual/automatic SQLite backups and safe restore workflows."""
 
     def __init__(
         self,
@@ -53,11 +55,11 @@ class BackupPage(QWidget):
 
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 20, 24, 20)
-        root.setSpacing(14)
+        root.setSpacing(12)
 
         header = PageHeader(
             "Backup & Restore",
-            "Create transactionally consistent SQLite backups, verify integrity, and safely restore payroll_pro.db.",
+            "Create transactionally consistent SQLite backups, configure automatic daily backups, verify integrity, and safely restore payroll_pro.db.",
         )
         root.addWidget(header)
 
@@ -70,8 +72,8 @@ class BackupPage(QWidget):
 
         create_card = make_card()
         cc = QVBoxLayout(create_card)
-        cc.setContentsMargins(18, 16, 18, 16)
-        cc.setSpacing(10)
+        cc.setContentsMargins(18, 14, 18, 14)
+        cc.setSpacing(8)
         c_title = QLabel("Create Manual Backup")
         c_title.setObjectName("CardTitle")
         cc.addWidget(c_title)
@@ -104,8 +106,8 @@ class BackupPage(QWidget):
         # Health & Restore card
         health_card = make_card()
         hc = QVBoxLayout(health_card)
-        hc.setContentsMargins(18, 16, 18, 16)
-        hc.setSpacing(10)
+        hc.setContentsMargins(18, 14, 18, 14)
+        hc.setSpacing(8)
         h_title = QLabel("Database Health & Restore")
         h_title.setObjectName("CardTitle")
         hc.addWidget(h_title)
@@ -134,6 +136,31 @@ class BackupPage(QWidget):
         top_row.addWidget(health_card, 2)
 
         root.addLayout(top_row)
+
+        # Automatic Daily Backup Policy card
+        auto_card = make_card()
+        al = QHBoxLayout(auto_card)
+        al.setContentsMargins(16, 10, 16, 10)
+        al.setSpacing(12)
+        self._auto_cb = QCheckBox("Automatic daily backup on sign-in")
+        self._auto_cb.setChecked(True)
+        self._auto_keep = QSpinBox()
+        self._auto_keep.setRange(1, 365)
+        self._auto_keep.setValue(14)
+        self._auto_keep.setSuffix(" files")
+        self._auto_last_lbl = QLabel("Last auto-backup: Never")
+        self._auto_last_lbl.setStyleSheet(f"font-size: 12px; color: {theme.TEXT_MUTED};")
+        self._auto_save_btn = QPushButton("Save Policy")
+        self._auto_save_btn.clicked.connect(self._on_save_auto_policy)
+        self._auto_run_btn = QPushButton("Run Auto-Backup Now")
+        self._auto_run_btn.clicked.connect(self._on_run_auto_now)
+        al.addWidget(self._auto_cb)
+        al.addWidget(QLabel("Keep latest"))
+        al.addWidget(self._auto_keep)
+        al.addWidget(self._auto_last_lbl, 1)
+        al.addWidget(self._auto_save_btn)
+        al.addWidget(self._auto_run_btn)
+        root.addWidget(auto_card)
 
         # History table card
         hist_card = make_card()
@@ -208,6 +235,15 @@ class BackupPage(QWidget):
             f"Active DB: {self._ctx.paths.db_path} ({_fmt_size(self._ctx.db.file_size_bytes())})"
         )
         self._backup_dir_lbl.setText(f"Backup Folder: {self._ctx.paths.backup_dir}")
+
+        enabled, keep_count, last_auto = self._ctx.backups.get_auto_backup_settings(session)
+        self._auto_cb.setChecked(enabled)
+        self._auto_keep.setValue(keep_count)
+        self._auto_cb.setEnabled(can_backup)
+        self._auto_keep.setEnabled(can_backup)
+        self._auto_save_btn.setEnabled(can_backup)
+        self._auto_run_btn.setEnabled(can_backup)
+        self._auto_last_lbl.setText(f"Last auto-backup: {last_auto or 'Never'}")
 
         try:
             self._backups = self._ctx.backups.list_backups(session)
@@ -336,6 +372,36 @@ class BackupPage(QWidget):
         if b is None:
             return
         self._confirm_and_restore(b.file_path, b.file_name)
+
+    def _on_save_auto_policy(self) -> None:
+        session = self._ctx.auth.current_session
+        if session is None:
+            return
+        try:
+            enabled, keep = self._ctx.backups.update_auto_backup_settings(
+                session, enabled=self._auto_cb.isChecked(), keep_count=self._auto_keep.value()
+            )
+            self._banner.set_message(
+                f"Auto-backup policy saved ({'enabled' if enabled else 'disabled'}, keeping latest {keep} auto backup(s)).",
+                "success",
+            )
+        except PayrollProError as exc:
+            self._banner.set_message(str(exc), "danger")
+
+    def _on_run_auto_now(self) -> None:
+        session = self._ctx.auth.current_session
+        if session is None:
+            return
+        try:
+            info = self._ctx.backups.run_auto_backup_if_due(session, force=True)
+            self.refresh()
+            if info:
+                self._banner.set_message(
+                    f"Auto-backup completed and verified: {info.file_name} ({_fmt_size(info.size_bytes)}).",
+                    "success",
+                )
+        except PayrollProError as exc:
+            self._banner.set_message(str(exc), "danger")
 
     def _on_restore_from_file(self) -> None:
         chosen, _ = QFileDialog.getOpenFileName(

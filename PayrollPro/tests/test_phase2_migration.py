@@ -76,7 +76,7 @@ def test_migrate_v1_database_preserves_existing_records(tmp_path: Path) -> None:
             assert forbidden not in emp_cols
 
         phase_setting = conn.execute("SELECT value FROM app_settings WHERE key = 'app_phase'").fetchone()[0]
-        assert phase_setting == "6"
+        assert phase_setting == "7"
 
     # Re-running migration stays idempotent (no duplicates)
     initialize_database(db)

@@ -25,6 +25,7 @@ from payroll_pro.services.report_service_phase4 import Phase4ReportService
 from payroll_pro.services.report_service_phase5 import Phase5ReportService
 from payroll_pro.services.report_service_phase6 import Phase6ReportService
 from payroll_pro.services.salary_service import SalaryService
+from payroll_pro.services.update_service import UpdateService
 from payroll_pro.services.user_service import UserService
 
 
@@ -41,6 +42,7 @@ class AppContext:
         self.auth = AuthService(self.db, self.audit)
         self.users = UserService(self.db, self.audit)
         self.backups = BackupService(self.db, self.paths.backup_dir, self.audit)
+        self.updates = UpdateService(self.db, self.backups)
         self.masters = MasterService(self.db, self.audit)
         self.employees = EmployeeService(self.db, self.audit)
         self.reports = ReportService(self.db, self.audit)

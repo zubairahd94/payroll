@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import sys
 
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
-from payroll_pro.config import APP_NAME, COMPANY_NAME
+from payroll_pro.config import APP_NAME, COMPANY_NAME, resource_root
 from payroll_pro.exceptions import PayrollProError
 from payroll_pro.services.container import AppContext
 from payroll_pro.ui.dialogs.change_password_dialog import ChangePasswordDialog
@@ -21,6 +22,9 @@ def run_app() -> int:
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setOrganizationName(COMPANY_NAME)
+    icon_file = resource_root() / "assets" / "payroll_pro.png"
+    if icon_file.is_file():
+        app.setWindowIcon(QIcon(str(icon_file)))
     app.setStyleSheet(build_stylesheet())
 
     try:
@@ -36,7 +40,7 @@ def run_app() -> int:
     notice_tone = "info"
 
     while True:
-        # Step 1: First-time administrator setup if no users exist
+        # Step 1: First-time 2-step Setup Wizard if no users exist
         if ctx.auth.is_first_run():
             setup_dlg = SetupAdminDialog(ctx.auth)
             if setup_dlg.exec() != QDialog.DialogCode.Accepted or setup_dlg.created_session is None:
@@ -60,6 +64,12 @@ def run_app() -> int:
                 notice_tone = "warning"
                 continue
             session = pwd_dlg.updated_session
+
+        # Step 3.5: Automatic daily safety backup (non-fatal if disk is read-only/full)
+        try:
+            ctx.backups.run_auto_backup_if_due(session)
+        except Exception:
+            pass
 
         # Step 4: Launch MainWindow and wait for logout or exit
         relogin_state: dict[str, str] = {"active": "", "msg": "", "tone": "info"}

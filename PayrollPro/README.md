@@ -2,7 +2,7 @@
 
 Desktop payroll management application built with **Python 3.12**, **PySide6**, **SQLite (`sqlite3`)**, **OpenPyXL**, and **ReportLab**.
 
-> **Current Status:** **Phase 1–6 Complete** (Foundation & Security, Master & Employee Management, Salary Structure/Revisions/Advances/Ledger, Attendance/Shifts/Biometric Import/Overtime, Monthly Payroll Processing & Statutory Engine, Payslip Generation/Archive/Payment Register/Bank Transfer Export, and 49 Exportable Reports). Phase 7 (Windows testing & PyInstaller EXE packaging) is intentionally not yet implemented.
+> **Current Status:** **Phase 1–7 Release v7.0.0 Complete (Linux Verified)** — all modules across Phases 1–7 implemented, **90/90 tests passing**, 500-employee benchmarks verified, security audited, and full Windows packaging scripts (`PayrollPro.spec`, `installer/PayrollPro.iss`, `build_windows.bat`) ready. **Native Windows `.exe` compilation & Windows 10/11 install/uninstall testing must be performed on a Windows PC** (see [docs/INSTALLATION_GUIDE.md](docs/INSTALLATION_GUIDE.md) and [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md)).
 
 ---
 
@@ -10,14 +10,15 @@ Desktop payroll management application built with **Python 3.12**, **PySide6**, 
 
 | Setting | Value |
 | :--- | :--- |
+| Version | `7.0.0 (Phase 7 Release)` |
 | Company | Reliance Poly Pack |
 | Deployment | Single computer, single company |
-| Employee Capacity | Tested with 500+ employees (payroll + bulk PDF generation) |
+| Employee Capacity | Benchmarked with 500 employees |
 | Salary Period | Calendar month |
-| Database | SQLite 3 (`data/payroll_pro.db`, schema v6, WAL mode, foreign keys ON) |
+| Database | SQLite 3 (`payroll_pro.db`, schema v6, WAL mode, foreign keys ON) |
+| Packaged Data Location (Windows) | `%LOCALAPPDATA%\PayrollPro` (`data/`, `backups/`, `archive/`, optional `config.json`) |
 | Monetary Storage | Exact integer paise (`INTEGER`) with `Decimal` `ROUND_HALF_UP` math |
 | Sequence Codes | `RPP-XXXX`, `SAL-XXXX`, `REV-XXXX`, `ADV-XXXX`, `RCV-XXXX`, `SHF-XXXX`, `OT-XXXX`, `LV-XXXX`, `IMP-XXXX`, `SCH-XXXX`, `PR-YYYYMM-XXXX`, `PS-XXXX` |
-| Default Backup / Archive Folders | `backups/`, `archive/` (configurable) |
 | Password Hashing | Python stdlib `hashlib.scrypt` with random 16-byte salt |
 
 ---
@@ -147,8 +148,18 @@ pytest -v
 
 ### Test Environment Note
 
-- Automated tests (**85 passed**) and offscreen PySide6 UI screenshot checks (+ sample A4 PDF visual check) were executed on **Linux (Python 3.12.16, PySide6 6.12.1, OpenPyXL 3.1.5, ReportLab 5.2.0, pytest 9.2.0, SQLite 3.45.1)**.
-- **Testing has not yet been performed on Windows.** Please validate launch, fonts, dialogs, printing, Excel/PDF exports, and backup/restore paths on the target Windows workstation.
+- Automated tests (**90 / 90 passed** across 32 test modules), 500-employee performance benchmarks, static security audit (103 files), and offscreen PySide6 UI screenshot checks (+ sample A4 PDF visual check) were executed on **Linux (Python 3.12.16, PySide6 6.12.1, OpenPyXL 3.1.5, ReportLab 5.2.0, pytest 9.2.0, SQLite 3.45.1)**.
+- **Testing & native `.exe` compilation have not yet been performed on Windows.** Run `build_windows.bat` on a Windows 10/11 PC and complete the checklist in [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md).
+
+---
+
+## Documentation Deliverables
+
+- [docs/USER_MANUAL.md](docs/USER_MANUAL.md) — End-to-end user guide
+- [docs/INSTALLATION_GUIDE.md](docs/INSTALLATION_GUIDE.md) — Windows Installer, `build_windows.bat`, PyInstaller, Inno Setup & external `config.json`
+- [docs/BACKUP_AND_RESTORE_GUIDE.md](docs/BACKUP_AND_RESTORE_GUIDE.md) — Manual, Automatic Daily, Pre-Restore & Pre-Update backup procedures
+- [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md) — Full changelog (v1.0.0 → v7.0.0)
+- [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md) — Test results, 500-employee benchmarks, security audit & Windows checklist
 
 ---
 
@@ -173,16 +184,17 @@ pytest -v
 
 ## Runtime Files & Backups
 
-- Database: `PayrollPro/data/payroll_pro.db` (created & migrated automatically on launch)
-- Manual backups: `PayrollPro/backups/payroll_pro_backup_YYYYMMDD_HHMMSS.db`
-- Pre-restore safety backups: `PayrollPro/backups/payroll_pro_pre_restore_YYYYMMDD_HHMMSS.db`
-- Archived payslips: `PayrollPro/archive/<FY>/<YYYY-MM>/<EMP_CODE>/Payslip_<CODE>_<YYYYMM>_v<V>.pdf` (configurable)
-- Bank transfer exports: saved to user-selected path (`exports/` gitignored if saved inside project)
+- Database: `data/payroll_pro.db` (or `%LOCALAPPDATA%\PayrollPro\data\payroll_pro.db` when packaged on Windows)
+- Manual / Auto / Pre-Restore / Pre-Update backups: `backups/` (or `%LOCALAPPDATA%\PayrollPro\backups\`)
+- Archived payslips: `archive/<FY>/<YYYY-MM>/<EMP_CODE>/Payslip_<CODE>_<YYYYMM>_v<V>.pdf`
+- External config: `config.json` (template at `packaging/external_config.example.json`)
 
-`data/`, `backups/`, `archive/`, and `exports/` are all excluded from Git via `.gitignore`.
+`data/`, `backups/`, `archive/`, `exports/`, `build/`, `dist/`, `installer/output/`, and `*.exe` are all excluded from Git via `.gitignore`.
 
 ---
 
-## Planned Future Phases
+## Windows EXE Packaging (Phase 7)
 
-- **Phase 7**: Full Windows workstation testing & PyInstaller EXE packaging
+Run `build_windows.bat` on a Windows 10/11 PC (Python 3.12 + optional Inno Setup 6) to produce:
+- `dist\PayrollPro\PayrollPro.exe` (via [PayrollPro.spec](PayrollPro.spec))
+- `installer\output\PayrollPro_Setup_v7.0.0.exe` (via [installer/PayrollPro.iss](installer/PayrollPro.iss))

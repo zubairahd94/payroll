@@ -82,7 +82,7 @@ def test_migrate_v5_to_v6_preserves_records_and_seeds_generic_templates(tmp_path
         assert formats == {"EXCEL", "CSV"}
 
         phase_val = conn.execute("SELECT value FROM app_settings WHERE key = 'app_phase'").fetchone()[0]
-        assert phase_val == "6"
+        assert phase_val == "7"
 
     # Re-running migration stays idempotent
     initialize_database(db)
