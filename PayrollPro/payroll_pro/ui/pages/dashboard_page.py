@@ -65,7 +65,7 @@ class DashboardPage(QWidget):
         # Header
         header = PageHeader(
             "Dashboard Overview",
-            "Live Phase 1 & Phase 2 summary: employees, masters, user security, and database health.",
+            "Live summary across Phase 1–3: employees, masters, salaries, advances, users, and database health.",
         )
         self._refresh_btn = QPushButton("Refresh")
         self._refresh_btn.setIcon(render_icon("refresh", theme.TEXT_SECONDARY, 15))
@@ -81,13 +81,13 @@ class DashboardPage(QWidget):
         kpi_grid = QGridLayout()
         kpi_grid.setSpacing(14)
         self._card_employees = StatCard("EMPLOYEES", "0", "0 active • 0 inactive", "idcard", "#2563EB")
-        self._card_masters = StatCard("DEPARTMENTS", "0", "0 categories • 0 modes", "building", "#059669")
+        self._card_salary = StatCard("SALARY ASSIGNED", "0", "0 pending revisions", "wallet", "#059669")
+        self._card_advances = StatCard("OUTSTANDING ADVANCE", "₹0.00", "0 pending requests", "clock", "#D97706")
         self._card_users = StatCard("SYSTEM USERS", "0", "0 active • 0 locked", "users", "#7C3AED")
-        self._card_backup = StatCard("LAST BACKUP", "None", "No manual backup yet", "database", "#D97706")
         kpi_grid.addWidget(self._card_employees, 0, 0)
-        kpi_grid.addWidget(self._card_masters, 0, 1)
-        kpi_grid.addWidget(self._card_users, 0, 2)
-        kpi_grid.addWidget(self._card_backup, 0, 3)
+        kpi_grid.addWidget(self._card_salary, 0, 1)
+        kpi_grid.addWidget(self._card_advances, 0, 2)
+        kpi_grid.addWidget(self._card_users, 0, 3)
         self._root.addLayout(kpi_grid)
 
         # Middle split: Company & System Info + Quick Actions
@@ -115,10 +115,10 @@ class DashboardPage(QWidget):
             ("company", "Company Name"),
             ("period", "Salary Period"),
             ("capacity", "Employee Capacity"),
-            ("deployment", "Deployment Mode"),
+            ("masters", "Reference Masters"),
             ("db_size", "Database Size"),
             ("schema", "Schema Version"),
-            ("backups", "Backup Files Found"),
+            ("last_backup", "Last Backup"),
             ("audit_count", "Audit Events"),
             ("db_path", "Database File"),
         ]
@@ -150,12 +150,12 @@ class DashboardPage(QWidget):
 
         self._qa_buttons: dict[str, QPushButton] = {}
         actions = [
-            ("employees", "Open Employee Master", "idcard", Permission.EMPLOYEES_VIEW),
-            ("masters", "Manage Masters", "building", Permission.EMPLOYEES_VIEW),
-            ("emp_reports", "Employee Reports & Exports", "file_text", Permission.EMPLOYEES_VIEW),
-            ("users", "Manage User Accounts", "users", Permission.USERS_VIEW),
+            ("salary_structure", "Salary Structure Master", "wallet", Permission.SALARY_VIEW),
+            ("salary_revision", "Salary Revision & Increments", "calculator", Permission.SALARY_VIEW),
+            ("employee_advances", "Employee Advances", "clock", Permission.ADVANCES_VIEW),
+            ("financial_ledger", "Employee Financial Ledger", "audit", Permission.SALARY_VIEW),
+            ("employees", "Employee Master", "idcard", Permission.EMPLOYEES_VIEW),
             ("backup", "Backup & Restore Database", "database", Permission.BACKUP_CREATE),
-            ("audit", "Inspect Audit Logs", "audit", Permission.AUDIT_VIEW),
         ]
         for key, text, icon_name, _perm in actions:
             btn = QPushButton(f"  {text.replace('&', '&&')}")
@@ -225,8 +225,8 @@ class DashboardPage(QWidget):
         phases_row.setSpacing(8)
         phases = [
             ("P1", "Foundation & Security", "COMPLETE"),
-            ("P2", "Masters & Employees", "ACTIVE"),
-            ("P3", "Salary & Advances", "PLANNED"),
+            ("P2", "Masters & Employees", "COMPLETE"),
+            ("P3", "Salary & Advances", "ACTIVE"),
             ("P4", "Attendance & OT", "PLANNED"),
             ("P5", "Monthly Payroll", "PLANNED"),
             ("P6", "Payslips & Reports", "PLANNED"),
@@ -270,33 +270,38 @@ class DashboardPage(QWidget):
             self._banner.set_message(str(exc), "danger")
             return
 
+        from payroll_pro.money import format_inr
+
         self._card_employees.update_values(
             str(summary.total_employees),
             f"{summary.active_employees} active  •  {summary.inactive_employees} inactive",
         )
-        self._card_masters.update_values(
-            str(summary.total_departments),
-            f"{summary.active_departments} active  •  {summary.total_categories} categories  •  {summary.total_payment_modes} modes",
+        self._card_salary.update_values(
+            str(summary.employees_with_salary),
+            f"{summary.pending_revisions} pending revision(s)",
+        )
+        self._card_advances.update_values(
+            format_inr(summary.outstanding_advance_paise),
+            f"{summary.pending_advances} pending advance request(s)",
         )
         self._card_users.update_values(
             str(summary.total_users),
             f"{summary.active_users} active  •  {summary.active_admins} admin(s)  •  {summary.locked_users} locked",
         )
-        if summary.last_backup_at:
-            self._card_backup.update_values(
-                format_display_timestamp(summary.last_backup_at).split(",")[0],
-                summary.last_backup_file or "Verified SQLite backup",
-            )
-        else:
-            self._card_backup.update_values("None", "Create your first manual backup")
 
         self._sys_values["company"].setText(summary.company_name)
         self._sys_values["period"].setText(f"Calendar Month ({summary.salary_period_label})")
         self._sys_values["capacity"].setText(f"{summary.total_employees} / {summary.max_employees} employees")
-        self._sys_values["deployment"].setText(f"{summary.deployment_mode} • Single Company")
+        self._sys_values["masters"].setText(
+            f"{summary.total_departments} depts • {summary.total_categories} categories • {summary.total_payment_modes} modes"
+        )
         self._sys_values["db_size"].setText(_format_bytes(summary.db_size_bytes))
         self._sys_values["schema"].setText(f"v{summary.schema_version} (SQLite 3, WAL mode)")
-        self._sys_values["backups"].setText(f"{summary.total_backups} file(s)")
+        self._sys_values["last_backup"].setText(
+            f"{format_display_timestamp(summary.last_backup_at)} ({summary.total_backups} file(s))"
+            if summary.last_backup_at
+            else f"None ({summary.total_backups} file(s))"
+        )
         self._sys_values["audit_count"].setText(
             f"{summary.total_audit_events} total ({summary.today_audit_events} today)"
         )

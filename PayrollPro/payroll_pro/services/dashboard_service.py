@@ -18,6 +18,11 @@ from payroll_pro.database.repositories_phase2 import (
     EmployeeRepository,
     PaymentModeRepository,
 )
+from payroll_pro.database.repositories_phase3 import (
+    AdvanceRepository,
+    SalaryRevisionRepository,
+    SalaryStructureRepository,
+)
 from payroll_pro.database.schema import get_schema_version
 from payroll_pro.models import DashboardSummary, SessionContext
 from payroll_pro.security.permissions import Permission, RoleCode, require_permission
@@ -25,7 +30,7 @@ from payroll_pro.time_utils import current_salary_period_label
 
 
 class DashboardService:
-    """Computes real Phase 1 & Phase 2 dashboard KPIs and system status."""
+    """Computes real Phase 1–3 dashboard KPIs and system status."""
 
     def __init__(
         self,
@@ -38,6 +43,9 @@ class DashboardService:
         department_repo: DepartmentRepository | None = None,
         category_repo: CategoryRepository | None = None,
         payment_mode_repo: PaymentModeRepository | None = None,
+        structure_repo: SalaryStructureRepository | None = None,
+        revision_repo: SalaryRevisionRepository | None = None,
+        advance_repo: AdvanceRepository | None = None,
     ) -> None:
         self._db = db
         self._backup_dir = Path(backup_dir)
@@ -48,6 +56,9 @@ class DashboardService:
         self._departments = department_repo or DepartmentRepository()
         self._categories = category_repo or CategoryRepository()
         self._payment_modes = payment_mode_repo or PaymentModeRepository()
+        self._structures = structure_repo or SalaryStructureRepository()
+        self._revisions = revision_repo or SalaryRevisionRepository()
+        self._advances = advance_repo or AdvanceRepository()
 
     def get_summary(self, session: SessionContext | None) -> DashboardSummary:
         actor = require_permission(session, Permission.DASHBOARD_VIEW)
@@ -71,6 +82,10 @@ class DashboardService:
             active_depts = self._departments.count(conn, active_only=True)
             total_cats = self._categories.count(conn)
             total_modes = self._payment_modes.count(conn)
+
+            emp_with_sal = self._structures.count_current(conn)
+            pending_revs = self._revisions.count_pending(conn)
+            pending_advs, outstanding_paise = self._advances.global_summary(conn)
 
         ok, integrity = self._db.check_integrity()
         total_backups = len(list(self._backup_dir.glob("*.db"))) if self._backup_dir.exists() else 0
@@ -107,4 +122,8 @@ class DashboardService:
             active_departments=active_depts,
             total_categories=total_cats,
             total_payment_modes=total_modes,
+            employees_with_salary=emp_with_sal,
+            pending_revisions=pending_revs,
+            pending_advances=pending_advs,
+            outstanding_advance_paise=outstanding_paise,
         )

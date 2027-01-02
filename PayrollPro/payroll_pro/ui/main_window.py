@@ -27,15 +27,21 @@ from payroll_pro.services.container import AppContext
 from payroll_pro.time_utils import current_salary_period_label
 from payroll_pro.ui import theme
 from payroll_pro.ui.icons import render_icon
+from payroll_pro.ui.pages.advance_recovery_page import AdvanceRecoveryPage
+from payroll_pro.ui.pages.advances_page import AdvancesPage
 from payroll_pro.ui.pages.audit_logs_page import AuditLogsPage
 from payroll_pro.ui.pages.backup_page import BackupPage
 from payroll_pro.ui.pages.change_password_page import ChangePasswordPage
 from payroll_pro.ui.pages.dashboard_page import DashboardPage
 from payroll_pro.ui.pages.employee_reports_page import EmployeeReportsPage
 from payroll_pro.ui.pages.employees_page import EmployeesPage
+from payroll_pro.ui.pages.financial_ledger_page import FinancialLedgerPage
 from payroll_pro.ui.pages.masters_page import MastersPage
+from payroll_pro.ui.pages.phase3_reports_page import Phase3ReportsPage
 from payroll_pro.ui.pages.placeholder_page import PlaceholderPage
 from payroll_pro.ui.pages.roles_page import RolesPage
+from payroll_pro.ui.pages.salary_revision_page import SalaryRevisionPage
+from payroll_pro.ui.pages.salary_structure_page import SalaryStructurePage
 from payroll_pro.ui.pages.users_page import UsersPage
 from payroll_pro.ui.widgets import make_badge
 
@@ -64,7 +70,7 @@ class MainWindow(QMainWindow):
         self._ctx.auth.set_session(session)
 
         self.setWindowTitle(f"{APP_NAME} — {COMPANY_NAME}")
-        self.resize(1340, 820)
+        self.resize(1360, 840)
         self.setMinimumSize(1024, 680)
 
         self._nav_items: list[NavItem] = [
@@ -72,13 +78,20 @@ class MainWindow(QMainWindow):
             NavItem("masters", "Masters", "Masters  /  Departments, Categories & Modes", "building", "MASTER & EMPLOYEES", Permission.EMPLOYEES_VIEW, shortcut="Alt+7"),
             NavItem("employees", "Employees", "Masters  /  Employee Master", "idcard", "MASTER & EMPLOYEES", Permission.EMPLOYEES_VIEW, shortcut="Alt+8"),
             NavItem("emp_reports", "Employee Reports", "Masters  /  Reports & Exports", "file_text", "MASTER & EMPLOYEES", Permission.EMPLOYEES_VIEW, shortcut="Alt+9"),
+            # Phase 3 active modules
+            NavItem("salary_structure", "Salary Structure", "Compensation  /  Salary Structure", "wallet", "COMPENSATION & ADVANCES", Permission.SALARY_VIEW),
+            NavItem("salary_revision", "Salary Revision", "Compensation  /  Salary Revision", "calculator", "COMPENSATION & ADVANCES", Permission.SALARY_VIEW),
+            NavItem("employee_advances", "Employee Advances", "Compensation  /  Employee Advances", "wallet", "COMPENSATION & ADVANCES", Permission.ADVANCES_VIEW),
+            NavItem("advance_recovery", "Advance Recovery", "Compensation  /  Advance Recovery", "clock", "COMPENSATION & ADVANCES", Permission.ADVANCES_VIEW),
+            NavItem("financial_ledger", "Employee Financial Ledger", "Compensation  /  Financial Ledger", "audit", "COMPENSATION & ADVANCES", Permission.SALARY_VIEW),
+            NavItem("phase3_reports", "Salary & Advance Reports", "Compensation  /  Reports & Exports", "file_text", "COMPENSATION & ADVANCES", Permission.SALARY_VIEW),
+            # Administration
             NavItem("users", "User Management", "Administration  /  Users", "users", "ADMINISTRATION", Permission.USERS_VIEW, shortcut="Alt+2"),
             NavItem("roles", "Roles & Permissions", "Administration  /  Roles", "shield", "ADMINISTRATION", Permission.ROLES_VIEW, shortcut="Alt+3"),
             NavItem("audit", "Audit Logs", "Administration  /  Audit Logs", "audit", "ADMINISTRATION", Permission.AUDIT_VIEW, shortcut="Alt+4"),
             NavItem("backup", "Backup & Restore", "Administration  /  Backup", "database", "ADMINISTRATION", Permission.BACKUP_CREATE, shortcut="Alt+5"),
             NavItem("password", "Change Password", "Administration  /  Password", "key", "ADMINISTRATION", Permission.PASSWORD_CHANGE_OWN, shortcut="Alt+6"),
-            # Upcoming Phase 3-6 placeholders
-            NavItem("salary", "Salary & Advances", "Upcoming  /  Phase 3", "wallet", "UPCOMING MODULES", phase_tag="P3"),
+            # Upcoming Phase 4-6 placeholders
             NavItem("attendance", "Attendance & OT", "Upcoming  /  Phase 4", "clock", "UPCOMING MODULES", phase_tag="P4"),
             NavItem("payroll", "Monthly Payroll", "Upcoming  /  Phase 5", "calculator", "UPCOMING MODULES", phase_tag="P5"),
             NavItem("reports", "Payslips & Reports", "Upcoming  /  Phase 6", "file_text", "UPCOMING MODULES", phase_tag="P6"),
@@ -113,7 +126,7 @@ class MainWindow(QMainWindow):
     def _build_sidebar(self) -> QFrame:
         sidebar = QFrame()
         sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(252)
+        sidebar.setFixedWidth(268)
 
         layout = QVBoxLayout(sidebar)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -265,17 +278,12 @@ class MainWindow(QMainWindow):
         self._pages["masters"] = MastersPage(self._ctx)
         self._pages["employees"] = EmployeesPage(self._ctx)
         self._pages["emp_reports"] = EmployeeReportsPage(self._ctx)
-        self._pages["salary"] = PlaceholderPage(
-            "Fixed Salary, Increments & Advances",
-            "Phase 3",
-            "wallet",
-            "Compensation setup, effective-dated salary revisions, and advance recovery tracking.",
-            [
-                "Fixed salary structure per employee",
-                "Increment history with effective dates and audit trail",
-                "Employee advance ledger and monthly installment recovery",
-            ],
-        )
+        self._pages["salary_structure"] = SalaryStructurePage(self._ctx)
+        self._pages["salary_revision"] = SalaryRevisionPage(self._ctx)
+        self._pages["employee_advances"] = AdvancesPage(self._ctx)
+        self._pages["advance_recovery"] = AdvanceRecoveryPage(self._ctx)
+        self._pages["financial_ledger"] = FinancialLedgerPage(self._ctx)
+        self._pages["phase3_reports"] = Phase3ReportsPage(self._ctx)
         self._pages["attendance"] = PlaceholderPage(
             "Attendance & Overtime",
             "Phase 4",

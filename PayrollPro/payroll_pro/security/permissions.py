@@ -25,10 +25,11 @@ class Permission:
     BACKUP_CREATE = "backup.create"
     BACKUP_RESTORE = "backup.restore"
 
-    # Planned future-phase permissions (seeded for transparency in the matrix)
+    # Phase 2 & 3 active permissions
     MASTERS_MANAGE = "masters.manage"
     EMPLOYEES_VIEW = "employees.view"
     EMPLOYEES_MANAGE = "employees.manage"
+    SALARY_VIEW = "salary.view"
     SALARY_MANAGE = "salary.manage"
     ADVANCES_VIEW = "advances.view"
     ADVANCES_MANAGE = "advances.manage"
@@ -52,19 +53,22 @@ PERMISSION_DEFINITIONS: tuple[PermissionDef, ...] = (
     PermissionDef(Permission.AUDIT_VIEW, "View Audit Logs", "Administration", "Browse and filter system audit logs.", 1),
     PermissionDef(Permission.BACKUP_CREATE, "Create Backup", "Database", "Create and verify manual database backups.", 1),
     PermissionDef(Permission.BACKUP_RESTORE, "Restore Backup", "Database", "Restore payroll_pro.db from a verified backup file.", 1),
-    # Planned future phases
+    # Phase 2
     PermissionDef(Permission.MASTERS_MANAGE, "Manage Masters", "Phase 2: Masters", "Manage departments, categories, and payment modes.", 2),
     PermissionDef(Permission.EMPLOYEES_VIEW, "View Employees", "Phase 2: Employees", "View employee master records.", 2),
     PermissionDef(Permission.EMPLOYEES_MANAGE, "Manage Employees", "Phase 2: Employees", "Add and edit employee master records.", 2),
-    PermissionDef(Permission.SALARY_MANAGE, "Manage Fixed Salary & Increments", "Phase 3: Compensation", "Configure fixed salary structures and increments.", 3),
-    PermissionDef(Permission.ADVANCES_VIEW, "View Advances", "Phase 3: Compensation", "View employee salary advances.", 3),
-    PermissionDef(Permission.ADVANCES_MANAGE, "Manage Advances", "Phase 3: Compensation", "Record and recover employee advances.", 3),
+    # Phase 3
+    PermissionDef(Permission.SALARY_VIEW, "View Salary & Revisions", "Phase 3: Compensation", "View salary structures, revisions, and employee financial ledger.", 3),
+    PermissionDef(Permission.SALARY_MANAGE, "Manage Salary & Revisions", "Phase 3: Compensation", "Configure components, statutory rules, salary structures, and revisions.", 3),
+    PermissionDef(Permission.ADVANCES_VIEW, "View Advances", "Phase 3: Compensation", "View employee salary advances and recoveries.", 3),
+    PermissionDef(Permission.ADVANCES_MANAGE, "Manage Advances & Recoveries", "Phase 3: Compensation", "Request, approve, pay, and recover employee advances.", 3),
+    # Planned future phases
     PermissionDef(Permission.ATTENDANCE_VIEW, "View Attendance & OT", "Phase 4: Attendance", "View monthly attendance and overtime entries.", 4),
     PermissionDef(Permission.ATTENDANCE_MANAGE, "Enter Attendance & OT", "Phase 4: Attendance", "Record monthly attendance and overtime.", 4),
     PermissionDef(Permission.PAYROLL_VIEW, "View Payroll", "Phase 5: Payroll", "View monthly payroll registers.", 5),
     PermissionDef(Permission.PAYROLL_PREPARE, "Prepare Monthly Payroll", "Phase 5: Payroll", "Calculate monthly salary and statutory deductions.", 5),
     PermissionDef(Permission.PAYROLL_FINALIZE, "Finalize Cash/Bank Payroll", "Phase 6: Finalisation", "Lock monthly payroll and finalize payouts.", 6),
-    PermissionDef(Permission.REPORTS_VIEW, "View Payslips & Reports", "Phase 6: Reports", "View payslips and statutory/register reports.", 6),
+    PermissionDef(Permission.REPORTS_VIEW, "View Reports", "Phase 6: Reports", "View salary, advance, and statutory/register reports.", 6),
     PermissionDef(Permission.REPORTS_EXPORT, "Export Reports", "Phase 6: Reports", "Export reports to Excel or PDF.", 6),
 )
 
@@ -79,7 +83,7 @@ ROLE_DEFINITIONS: tuple[tuple[str, str, str], ...] = (
     (
         RoleCode.PAYROLL_MANAGER,
         "Payroll Manager",
-        "Manages employees, payroll preparation, reports, audit review, and manual backups.",
+        "Manages employees, compensation, advances, reports, audit review, and manual backups.",
     ),
     (
         RoleCode.DATA_ENTRY,
@@ -89,7 +93,7 @@ ROLE_DEFINITIONS: tuple[tuple[str, str, str], ...] = (
     (
         RoleCode.VIEWER,
         "Viewer",
-        "Read-only access to dashboard, permissions matrix, and future payroll/report views.",
+        "Read-only access to dashboard, permissions matrix, employees, salary views, and reports.",
     ),
 )
 
@@ -105,13 +109,15 @@ ROLE_PERMISSION_MATRIX: dict[str, frozenset[str]] = {
             Permission.ROLES_VIEW,
             Permission.AUDIT_VIEW,
             Permission.BACKUP_CREATE,
-            # Future phases
+            # Phase 2 & 3
             Permission.MASTERS_MANAGE,
             Permission.EMPLOYEES_VIEW,
             Permission.EMPLOYEES_MANAGE,
+            Permission.SALARY_VIEW,
             Permission.SALARY_MANAGE,
             Permission.ADVANCES_VIEW,
             Permission.ADVANCES_MANAGE,
+            # Future phases
             Permission.ATTENDANCE_VIEW,
             Permission.ATTENDANCE_MANAGE,
             Permission.PAYROLL_VIEW,
@@ -126,9 +132,10 @@ ROLE_PERMISSION_MATRIX: dict[str, frozenset[str]] = {
             Permission.DASHBOARD_VIEW,
             Permission.PASSWORD_CHANGE_OWN,
             Permission.SETTINGS_VIEW,
-            # Future phases
+            # Phase 2 & 3
             Permission.EMPLOYEES_VIEW,
             Permission.ADVANCES_VIEW,
+            # Future phases
             Permission.ATTENDANCE_VIEW,
             Permission.ATTENDANCE_MANAGE,
         }
@@ -140,8 +147,10 @@ ROLE_PERMISSION_MATRIX: dict[str, frozenset[str]] = {
             Permission.PASSWORD_CHANGE_OWN,
             Permission.SETTINGS_VIEW,
             Permission.ROLES_VIEW,
-            # Future phases (read-only)
+            # Phase 2 & 3 (read-only)
             Permission.EMPLOYEES_VIEW,
+            Permission.SALARY_VIEW,
+            # Future phases (read-only)
             Permission.ATTENDANCE_VIEW,
             Permission.PAYROLL_VIEW,
             Permission.REPORTS_VIEW,

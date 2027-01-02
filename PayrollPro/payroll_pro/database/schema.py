@@ -20,7 +20,7 @@ from payroll_pro.security.permissions import (
 )
 from payroll_pro.time_utils import utc_now_iso
 
-LATEST_SCHEMA_VERSION = 2
+LATEST_SCHEMA_VERSION = 3
 
 REQUIRED_TABLES: frozenset[str] = frozenset(
     {
@@ -43,6 +43,19 @@ PHASE2_TABLES: frozenset[str] = frozenset(
         "payment_modes",
         "employees",
         "employee_history",
+    }
+)
+
+PHASE3_TABLES: frozenset[str] = frozenset(
+    {
+        "salary_components",
+        "statutory_rules",
+        "salary_structures",
+        "salary_structure_items",
+        "salary_revisions",
+        "employee_advances",
+        "advance_recoveries",
+        "advance_recovery_allocations",
     }
 )
 
@@ -234,6 +247,186 @@ PREDEFINED_PAYMENT_MODES: tuple[tuple[str, str], ...] = (
     ("Bank", "Salary disbursement via bank transfer."),
 )
 
+_MIGRATION_V3_SQL = """
+CREATE TABLE IF NOT EXISTS salary_components (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    code            TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    name            TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    component_type  TEXT NOT NULL CHECK (component_type IN ('EARNING', 'DEDUCTION')),
+    is_statutory    INTEGER NOT NULL DEFAULT 0 CHECK (is_statutory IN (0, 1)),
+    is_system       INTEGER NOT NULL DEFAULT 0 CHECK (is_system IN (0, 1)),
+    is_active       INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    display_order   INTEGER NOT NULL DEFAULT 100,
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS statutory_rules (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    code               TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    name               TEXT NOT NULL,
+    description        TEXT NOT NULL DEFAULT '',
+    calculation_basis  TEXT NOT NULL DEFAULT 'BASIC' CHECK (calculation_basis IN ('BASIC', 'GROSS', 'FIXED')),
+    rate_percent       TEXT NOT NULL DEFAULT '0.00',
+    wage_ceiling_paise INTEGER NOT NULL DEFAULT 0 CHECK (wage_ceiling_paise >= 0),
+    fixed_amount_paise INTEGER NOT NULL DEFAULT 0 CHECK (fixed_amount_paise >= 0),
+    is_enabled         INTEGER NOT NULL DEFAULT 0 CHECK (is_enabled IN (0, 1)),
+    updated_by         INTEGER,
+    updated_at         TEXT NOT NULL,
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS salary_structures (
+    id                      INTEGER PRIMARY KEY AUTOINCREMENT,
+    structure_code          TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    employee_id             INTEGER NOT NULL,
+    effective_date          TEXT NOT NULL,
+    gross_paise             INTEGER NOT NULL CHECK (gross_paise >= 0),
+    total_deductions_paise  INTEGER NOT NULL CHECK (total_deductions_paise >= 0),
+    net_paise               INTEGER NOT NULL,
+    is_current              INTEGER NOT NULL DEFAULT 1 CHECK (is_current IN (0, 1)),
+    source_type             TEXT NOT NULL CHECK (source_type IN ('INITIAL', 'EDIT', 'REVISION')),
+    remarks                 TEXT NOT NULL DEFAULT '',
+    created_by              INTEGER,
+    created_at              TEXT NOT NULL,
+    updated_at              TEXT NOT NULL,
+    FOREIGN KEY (employee_id) REFERENCES employees(id),
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_salary_structures_emp ON salary_structures(employee_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_salary_structures_current ON salary_structures(employee_id, is_current);
+
+CREATE TABLE IF NOT EXISTS salary_structure_items (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    structure_id    INTEGER NOT NULL,
+    component_id    INTEGER NOT NULL,
+    component_code  TEXT NOT NULL,
+    component_name  TEXT NOT NULL,
+    component_type  TEXT NOT NULL CHECK (component_type IN ('EARNING', 'DEDUCTION')),
+    is_statutory    INTEGER NOT NULL DEFAULT 0 CHECK (is_statutory IN (0, 1)),
+    entry_mode      TEXT NOT NULL DEFAULT 'MANUAL' CHECK (entry_mode IN ('MANUAL', 'STATUTORY')),
+    amount_paise    INTEGER NOT NULL CHECK (amount_paise >= 0),
+    UNIQUE (structure_id, component_id),
+    FOREIGN KEY (structure_id) REFERENCES salary_structures(id) ON DELETE CASCADE,
+    FOREIGN KEY (component_id) REFERENCES salary_components(id)
+);
+
+CREATE TABLE IF NOT EXISTS salary_revisions (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    revision_code         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    employee_id           INTEGER NOT NULL,
+    previous_structure_id INTEGER NOT NULL,
+    revised_structure_id  INTEGER,
+    effective_date        TEXT NOT NULL,
+    previous_gross_paise  INTEGER NOT NULL CHECK (previous_gross_paise >= 0),
+    revised_gross_paise   INTEGER NOT NULL CHECK (revised_gross_paise >= 0),
+    increment_amount_paise INTEGER NOT NULL,
+    increment_percent     TEXT NOT NULL,
+    previous_net_paise    INTEGER NOT NULL,
+    revised_net_paise     INTEGER NOT NULL,
+    reason                TEXT NOT NULL,
+    status                TEXT NOT NULL CHECK (status IN ('Pending', 'Approved', 'Rejected')),
+    proposed_items_json   TEXT NOT NULL,
+    requested_by          INTEGER,
+    approved_by           INTEGER,
+    approved_at           TEXT,
+    decision_remarks      TEXT NOT NULL DEFAULT '',
+    created_at            TEXT NOT NULL,
+    updated_at            TEXT NOT NULL,
+    FOREIGN KEY (employee_id) REFERENCES employees(id),
+    FOREIGN KEY (previous_structure_id) REFERENCES salary_structures(id),
+    FOREIGN KEY (revised_structure_id) REFERENCES salary_structures(id),
+    FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_salary_revisions_emp ON salary_revisions(employee_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_salary_revisions_status ON salary_revisions(status);
+CREATE INDEX IF NOT EXISTS idx_salary_revisions_date ON salary_revisions(effective_date);
+
+CREATE TABLE IF NOT EXISTS employee_advances (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    advance_number    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    employee_id       INTEGER NOT NULL,
+    advance_date      TEXT NOT NULL,
+    amount_paise      INTEGER NOT NULL CHECK (amount_paise > 0),
+    recovered_paise   INTEGER NOT NULL DEFAULT 0 CHECK (recovered_paise >= 0 AND recovered_paise <= amount_paise),
+    reason            TEXT NOT NULL,
+    payment_mode_id   INTEGER NOT NULL,
+    reference_number  TEXT NOT NULL DEFAULT '',
+    status            TEXT NOT NULL CHECK (status IN (
+                          'Pending', 'Approved', 'Rejected',
+                          'Paid', 'Partially Recovered', 'Fully Recovered'
+                      )),
+    remarks           TEXT NOT NULL DEFAULT '',
+    requested_by      INTEGER,
+    approved_by       INTEGER,
+    approved_at       TEXT,
+    paid_by           INTEGER,
+    paid_at           TEXT,
+    paid_reference    TEXT NOT NULL DEFAULT '',
+    decision_remarks  TEXT NOT NULL DEFAULT '',
+    created_at        TEXT NOT NULL,
+    updated_at        TEXT NOT NULL,
+    FOREIGN KEY (employee_id) REFERENCES employees(id),
+    FOREIGN KEY (payment_mode_id) REFERENCES payment_modes(id),
+    FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (paid_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_advances_emp ON employee_advances(employee_id, advance_date DESC);
+CREATE INDEX IF NOT EXISTS idx_advances_status ON employee_advances(status);
+
+CREATE TABLE IF NOT EXISTS advance_recoveries (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    recovery_number     TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    employee_id         INTEGER NOT NULL,
+    recovery_date       TEXT NOT NULL,
+    amount_paise        INTEGER NOT NULL CHECK (amount_paise > 0),
+    recovery_reference  TEXT NOT NULL DEFAULT '',
+    remarks             TEXT NOT NULL DEFAULT '',
+    recorded_by         INTEGER,
+    created_at          TEXT NOT NULL,
+    FOREIGN KEY (employee_id) REFERENCES employees(id),
+    FOREIGN KEY (recorded_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_recovery_unique_ref
+    ON advance_recoveries(recovery_reference COLLATE NOCASE)
+    WHERE recovery_reference != '';
+CREATE INDEX IF NOT EXISTS idx_recoveries_emp ON advance_recoveries(employee_id, recovery_date DESC);
+
+CREATE TABLE IF NOT EXISTS advance_recovery_allocations (
+    recovery_id   INTEGER NOT NULL,
+    advance_id    INTEGER NOT NULL,
+    amount_paise  INTEGER NOT NULL CHECK (amount_paise > 0),
+    PRIMARY KEY (recovery_id, advance_id),
+    FOREIGN KEY (recovery_id) REFERENCES advance_recoveries(id) ON DELETE CASCADE,
+    FOREIGN KEY (advance_id) REFERENCES employee_advances(id)
+);
+"""
+
+PREDEFINED_SALARY_COMPONENTS: tuple[tuple[str, str, str, int, int], ...] = (
+    # (code, name, type, is_statutory, display_order)
+    ("BASIC", "Basic Salary", "EARNING", 0, 10),
+    ("HRA", "House Rent Allowance (HRA)", "EARNING", 0, 20),
+    ("CONVEYANCE", "Conveyance Allowance", "EARNING", 0, 30),
+    ("OTHER_ALLOW", "Other Allowance", "EARNING", 0, 40),
+    ("SPECIAL_ALLOW", "Special Allowance", "EARNING", 0, 50),
+    ("PF", "PF", "DEDUCTION", 1, 60),
+    ("ESI", "ESI", "DEDUCTION", 1, 70),
+    ("PT", "Professional Tax", "DEDUCTION", 1, 80),
+    ("OTHER_DED", "Other Deductions", "DEDUCTION", 0, 90),
+)
+
+PREDEFINED_STATUTORY_RULES: tuple[tuple[str, str, str, str], ...] = (
+    ("PF", "Provident Fund (PF)", "Configurable PF employee deduction rule (disabled until rate is configured).", "BASIC"),
+    ("ESI", "Employees' State Insurance (ESI)", "Configurable ESI employee deduction rule (disabled until rate is configured).", "GROSS"),
+    ("PT", "Professional Tax (PT)", "Configurable fixed or percentage Professional Tax rule (disabled until configured).", "FIXED"),
+)
+
 
 def _seed_roles_and_permissions(conn: sqlite3.Connection, now: str) -> None:
     for code, name, description in ROLE_DEFINITIONS:
@@ -324,6 +517,35 @@ def _seed_phase2_masters(conn: sqlite3.Connection, now: str) -> None:
         )
 
 
+def _seed_phase3_defaults(conn: sqlite3.Connection, now: str) -> None:
+    for seq_name in ("salary_structure", "salary_revision", "advance", "recovery"):
+        conn.execute(
+            "INSERT OR IGNORE INTO id_sequences (name, last_value) VALUES (?, 0)",
+            (seq_name,),
+        )
+    for code, name, comp_type, is_stat, order in PREDEFINED_SALARY_COMPONENTS:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO salary_components (
+                code, name, component_type, is_statutory, is_system, is_active,
+                display_order, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 1, 1, ?, ?, ?)
+            """,
+            (code, name, comp_type, is_stat, order, now, now),
+        )
+    for code, name, description, basis in PREDEFINED_STATUTORY_RULES:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO statutory_rules (
+                code, name, description, calculation_basis,
+                rate_percent, wage_ceiling_paise, fixed_amount_paise,
+                is_enabled, updated_by, updated_at
+            ) VALUES (?, ?, ?, ?, '0.00', 0, 0, 0, NULL, ?)
+            """,
+            (code, name, description, basis, now),
+        )
+
+
 def _apply_migrations(db: DatabaseManager, now: str) -> None:
     with db.connection() as conn:
         row = conn.execute(
@@ -353,6 +575,31 @@ def _apply_migrations(db: DatabaseManager, now: str) -> None:
             conn.execute(
                 """
                 INSERT INTO app_settings (key, value, updated_at, updated_by)
+                VALUES ('app_phase', '2', ?, NULL)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+                """,
+                (now,),
+            )
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO schema_migrations (version, description, applied_at)
+                VALUES (?, ?, ?)
+                """,
+                (
+                    2,
+                    "Phase 2 masters & employees: departments, employee_categories, payment_modes, employees, employee_history, id_sequences",
+                    now,
+                ),
+            )
+
+    if current_version < 3:
+        with db.connection() as conn:
+            conn.executescript(_MIGRATION_V3_SQL)
+        with db.transaction() as conn:
+            _seed_phase3_defaults(conn, now)
+            conn.execute(
+                """
+                INSERT INTO app_settings (key, value, updated_at, updated_by)
                 VALUES ('app_phase', ?, ?, NULL)
                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
                 """,
@@ -364,8 +611,8 @@ def _apply_migrations(db: DatabaseManager, now: str) -> None:
                 VALUES (?, ?, ?)
                 """,
                 (
-                    2,
-                    "Phase 2 masters & employees: departments, employee_categories, payment_modes, employees, employee_history, id_sequences",
+                    3,
+                    "Phase 3 compensation & advances: salary_components, statutory_rules, salary_structures, salary_structure_items, salary_revisions, employee_advances, advance_recoveries, advance_recovery_allocations",
                     now,
                 ),
             )

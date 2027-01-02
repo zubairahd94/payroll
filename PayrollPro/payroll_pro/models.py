@@ -163,6 +163,10 @@ class DashboardSummary:
     active_departments: int = 0
     total_categories: int = 0
     total_payment_modes: int = 0
+    employees_with_salary: int = 0
+    pending_revisions: int = 0
+    pending_advances: int = 0
+    outstanding_advance_paise: int = 0
 
 
 @dataclass(frozen=True)
@@ -248,3 +252,206 @@ class EmployeeReportData:
     total_count: int
     active_count: int
     inactive_count: int
+
+
+# ---------------------------------------------------------------------------
+# Phase 3: Salary Structure, Revisions, Advances, Recoveries & Ledger
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SalaryComponent:
+    id: int
+    code: str
+    name: str
+    component_type: str  # "EARNING" | "DEDUCTION"
+    is_statutory: bool
+    is_system: bool
+    is_active: bool
+    display_order: int
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class StatutoryRule:
+    id: int
+    code: str
+    name: str
+    description: str
+    calculation_basis: str  # "BASIC" | "GROSS" | "FIXED"
+    rate_percent: str
+    wage_ceiling_paise: int
+    fixed_amount_paise: int
+    is_enabled: bool
+    updated_by: int | None
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class SalaryStructureItem:
+    component_id: int
+    component_code: str
+    component_name: str
+    component_type: str
+    is_statutory: bool
+    entry_mode: str  # "MANUAL" | "STATUTORY"
+    amount_paise: int
+
+
+@dataclass(frozen=True)
+class SalaryStructure:
+    id: int
+    structure_code: str
+    employee_id: int
+    emp_code: str
+    employee_name: str
+    department_name: str
+    designation: str
+    effective_date: str
+    gross_paise: int
+    total_deductions_paise: int
+    net_paise: int
+    is_current: bool
+    source_type: str  # "INITIAL" | "EDIT" | "REVISION"
+    remarks: str
+    created_by: int | None
+    created_by_name: str
+    created_at: str
+    updated_at: str
+    items: tuple[SalaryStructureItem, ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True)
+class SalaryRevision:
+    id: int
+    revision_code: str
+    employee_id: int
+    emp_code: str
+    employee_name: str
+    department_name: str
+    previous_structure_id: int
+    revised_structure_id: int | None
+    effective_date: str
+    previous_gross_paise: int
+    revised_gross_paise: int
+    increment_amount_paise: int
+    increment_percent: str
+    previous_net_paise: int
+    revised_net_paise: int
+    reason: str
+    status: str  # "Pending" | "Approved" | "Rejected"
+    proposed_items: tuple[SalaryStructureItem, ...]
+    requested_by: int | None
+    requested_by_name: str
+    approved_by: int | None
+    approved_by_name: str
+    approved_at: str | None
+    decision_remarks: str
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class EmployeeAdvance:
+    id: int
+    advance_number: str
+    employee_id: int
+    emp_code: str
+    employee_name: str
+    department_name: str
+    advance_date: str
+    amount_paise: int
+    recovered_paise: int
+    reason: str
+    payment_mode_id: int
+    payment_mode_name: str
+    reference_number: str
+    status: str  # Pending | Approved | Rejected | Paid | Partially Recovered | Fully Recovered
+    remarks: str
+    requested_by: int | None
+    requested_by_name: str
+    approved_by: int | None
+    approved_by_name: str
+    approved_at: str | None
+    paid_by: int | None
+    paid_by_name: str
+    paid_at: str | None
+    paid_reference: str
+    decision_remarks: str
+    created_at: str
+    updated_at: str
+
+    @property
+    def outstanding_paise(self) -> int:
+        if self.status in ("Paid", "Partially Recovered", "Fully Recovered"):
+            return max(0, self.amount_paise - self.recovered_paise)
+        return 0
+
+
+@dataclass(frozen=True)
+class AdvanceRecoveryAllocation:
+    recovery_id: int
+    advance_id: int
+    advance_number: str
+    amount_paise: int
+
+
+@dataclass(frozen=True)
+class AdvanceRecovery:
+    id: int
+    recovery_number: str
+    employee_id: int
+    emp_code: str
+    employee_name: str
+    department_name: str
+    recovery_date: str
+    amount_paise: int
+    recovery_reference: str
+    remarks: str
+    recorded_by: int | None
+    recorded_by_name: str
+    created_at: str
+    allocations: tuple[AdvanceRecoveryAllocation, ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True)
+class LedgerTransaction:
+    date: str
+    tx_type: str
+    reference: str
+    description: str
+    debit_paise: int  # Advance paid (increases balance owed)
+    credit_paise: int  # Recovery recorded (reduces balance owed)
+    running_balance_paise: int
+
+
+@dataclass(frozen=True)
+class EmployeeFinancialLedger:
+    employee: Employee
+    current_salary: SalaryStructure | None
+    salary_history: list[SalaryStructure]
+    revisions: list[SalaryRevision]
+    advances: list[EmployeeAdvance]
+    recoveries: list[AdvanceRecovery]
+    total_paid_advances_paise: int
+    total_recovered_paise: int
+    outstanding_balance_paise: int
+    transactions: list[LedgerTransaction]
+
+
+@dataclass(frozen=True)
+class TabularReportData:
+    """Generic tabular report structure for Phase 3 Salary & Advance reports."""
+
+    report_key: str
+    title: str
+    subtitle: str
+    generated_at: str
+    filter_summary: str
+    headers: list[str]
+    rows: list[list[str]]
+    numeric_cols: frozenset[int]  # 0-based column indices aligned right / numeric in Excel
+    summary_pairs: list[tuple[str, str]]
+    # Optional raw values matrix for Excel numeric formatting (parallel to rows)
+    excel_rows: list[list[Any]] = field(default_factory=list)
