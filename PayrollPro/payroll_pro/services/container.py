@@ -9,6 +9,9 @@ from payroll_pro.services.audit_service import AuditService
 from payroll_pro.services.auth_service import AuthService
 from payroll_pro.services.backup_service import BackupService
 from payroll_pro.services.dashboard_service import DashboardService
+from payroll_pro.services.employee_service import EmployeeService
+from payroll_pro.services.master_service import MasterService
+from payroll_pro.services.report_service import ReportService
 from payroll_pro.services.user_service import UserService
 
 
@@ -25,4 +28,7 @@ class AppContext:
         self.auth = AuthService(self.db, self.audit)
         self.users = UserService(self.db, self.audit)
         self.backups = BackupService(self.db, self.paths.backup_dir, self.audit)
+        self.masters = MasterService(self.db, self.audit)
+        self.employees = EmployeeService(self.db, self.audit)
+        self.reports = ReportService(self.db, self.audit)
         self.dashboard = DashboardService(self.db, self.paths.backup_dir)

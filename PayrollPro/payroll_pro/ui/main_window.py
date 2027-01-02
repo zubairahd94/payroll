@@ -31,6 +31,9 @@ from payroll_pro.ui.pages.audit_logs_page import AuditLogsPage
 from payroll_pro.ui.pages.backup_page import BackupPage
 from payroll_pro.ui.pages.change_password_page import ChangePasswordPage
 from payroll_pro.ui.pages.dashboard_page import DashboardPage
+from payroll_pro.ui.pages.employee_reports_page import EmployeeReportsPage
+from payroll_pro.ui.pages.employees_page import EmployeesPage
+from payroll_pro.ui.pages.masters_page import MastersPage
 from payroll_pro.ui.pages.placeholder_page import PlaceholderPage
 from payroll_pro.ui.pages.roles_page import RolesPage
 from payroll_pro.ui.pages.users_page import UsersPage
@@ -66,14 +69,15 @@ class MainWindow(QMainWindow):
 
         self._nav_items: list[NavItem] = [
             NavItem("dashboard", "Dashboard", "Core  /  Dashboard", "dashboard", "CORE", Permission.DASHBOARD_VIEW, shortcut="Alt+1"),
+            NavItem("masters", "Masters", "Masters  /  Departments, Categories & Modes", "building", "MASTER & EMPLOYEES", Permission.EMPLOYEES_VIEW, shortcut="Alt+7"),
+            NavItem("employees", "Employees", "Masters  /  Employee Master", "idcard", "MASTER & EMPLOYEES", Permission.EMPLOYEES_VIEW, shortcut="Alt+8"),
+            NavItem("emp_reports", "Employee Reports", "Masters  /  Reports & Exports", "file_text", "MASTER & EMPLOYEES", Permission.EMPLOYEES_VIEW, shortcut="Alt+9"),
             NavItem("users", "User Management", "Administration  /  Users", "users", "ADMINISTRATION", Permission.USERS_VIEW, shortcut="Alt+2"),
             NavItem("roles", "Roles & Permissions", "Administration  /  Roles", "shield", "ADMINISTRATION", Permission.ROLES_VIEW, shortcut="Alt+3"),
             NavItem("audit", "Audit Logs", "Administration  /  Audit Logs", "audit", "ADMINISTRATION", Permission.AUDIT_VIEW, shortcut="Alt+4"),
             NavItem("backup", "Backup & Restore", "Administration  /  Backup", "database", "ADMINISTRATION", Permission.BACKUP_CREATE, shortcut="Alt+5"),
             NavItem("password", "Change Password", "Administration  /  Password", "key", "ADMINISTRATION", Permission.PASSWORD_CHANGE_OWN, shortcut="Alt+6"),
-            # Upcoming Phase 2-6 placeholders
-            NavItem("masters", "Departments & Masters", "Upcoming  /  Phase 2", "building", "UPCOMING MODULES", phase_tag="P2"),
-            NavItem("employees", "Employees", "Upcoming  /  Phase 2", "idcard", "UPCOMING MODULES", phase_tag="P2"),
+            # Upcoming Phase 3-6 placeholders
             NavItem("salary", "Salary & Advances", "Upcoming  /  Phase 3", "wallet", "UPCOMING MODULES", phase_tag="P3"),
             NavItem("attendance", "Attendance & OT", "Upcoming  /  Phase 4", "clock", "UPCOMING MODULES", phase_tag="P4"),
             NavItem("payroll", "Monthly Payroll", "Upcoming  /  Phase 5", "calculator", "UPCOMING MODULES", phase_tag="P5"),
@@ -258,28 +262,9 @@ class MainWindow(QMainWindow):
         self._pages["backup"] = BackupPage(self._ctx, self._on_database_restored)
         self._pages["password"] = ChangePasswordPage(self._ctx)
 
-        self._pages["masters"] = PlaceholderPage(
-            "Departments, Categories & Payment Modes",
-            "Phase 2",
-            "building",
-            "Central master records used to classify Reliance Poly Pack employees and payroll groups.",
-            [
-                "Department master (Production, Packing, Accounts, Dispatch, etc.)",
-                "Employee category master (Staff, Operator, Helper, Contract)",
-                "Payment mode master (Cash, Bank Transfer, Cheque)",
-            ],
-        )
-        self._pages["employees"] = PlaceholderPage(
-            "Employee Master",
-            "Phase 2",
-            "idcard",
-            "Single-company employee directory supporting up to 500 Reliance Poly Pack employees.",
-            [
-                "Employee code, personal details, joining/exit dates",
-                "Department, category, and payment mode assignment",
-                "Bank account details and statutory identifiers (PF / ESI / PAN)",
-            ],
-        )
+        self._pages["masters"] = MastersPage(self._ctx)
+        self._pages["employees"] = EmployeesPage(self._ctx)
+        self._pages["emp_reports"] = EmployeeReportsPage(self._ctx)
         self._pages["salary"] = PlaceholderPage(
             "Fixed Salary, Increments & Advances",
             "Phase 3",

@@ -7,13 +7,14 @@ from pathlib import Path
 
 APP_NAME = "Payroll Pro"
 APP_SUBTITLE = "Desktop Payroll Management"
-APP_VERSION = "1.0.0 (Phase 1)"
-CURRENT_PHASE = 1
+APP_VERSION = "2.0.0 (Phase 2)"
+CURRENT_PHASE = 2
 
 COMPANY_NAME = "Reliance Poly Pack"
 DEPLOYMENT_MODE = "Single Computer"
 SALARY_PERIOD_TYPE = "Calendar Month"
 MAX_EMPLOYEES = 500
+EMPLOYEE_ID_PREFIX = "RPP-"
 
 DB_FILENAME = "payroll_pro.db"
 

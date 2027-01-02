@@ -156,3 +156,95 @@ class DashboardSummary:
     last_backup_file: str | None
     total_backups: int
     recent_logs: list[AuditLogEntry]
+    total_employees: int = 0
+    active_employees: int = 0
+    inactive_employees: int = 0
+    total_departments: int = 0
+    active_departments: int = 0
+    total_categories: int = 0
+    total_payment_modes: int = 0
+
+
+@dataclass(frozen=True)
+class MasterItem:
+    """Shared domain entity for Department, Employee Category, and Payment Mode."""
+
+    id: int
+    name: str
+    description: str
+    is_active: bool
+    created_by: int | None
+    created_at: str
+    updated_at: str
+    is_system: bool = False
+    usage_count: int = 0
+
+
+@dataclass(frozen=True)
+class Employee:
+    """Employee master record (Phase 2 scope — excludes bank/salary/docs)."""
+
+    id: int
+    emp_code: str
+    full_name: str
+    gender: str
+    date_of_birth: str
+    date_of_joining: str
+    department_id: int
+    department_name: str
+    designation: str
+    category_id: int
+    category_name: str
+    mobile_number: str
+    address: str
+    is_active: bool
+    deactivated_at: str | None
+    created_by: int | None
+    created_at: str
+    updated_at: str
+
+    @property
+    def status_label(self) -> str:
+        return "Active" if self.is_active else "Inactive"
+
+
+@dataclass(frozen=True)
+class EmployeeHistoryEntry:
+    """Immutable change history record for an employee."""
+
+    id: int
+    employee_id: int
+    event_type: str
+    summary: str
+    changes: dict[str, Any]
+    actor_user_id: int | None
+    actor_username: str
+    created_at: str
+
+
+@dataclass(frozen=True)
+class EmployeeFilter:
+    """Filter and pagination parameters for querying employees."""
+
+    search: str = ""
+    department_id: int | None = None
+    category_id: int | None = None
+    status: str = ""  # "", "Active", "Inactive"
+    limit: int = 50
+    offset: int = 0
+
+
+@dataclass(frozen=True)
+class EmployeeReportData:
+    """Structured report dataset ready for UI preview, Excel, PDF, and Print."""
+
+    report_key: str
+    title: str
+    subtitle: str
+    generated_at: str
+    filter_summary: str
+    employees: list[Employee]
+    group_counts: list[tuple[str, int, int, int]]  # (label, total, active, inactive)
+    total_count: int
+    active_count: int
+    inactive_count: int

@@ -454,6 +454,35 @@ def build_stylesheet() -> str:
         font-size: 13px;
     }}
 
+    /* Tabs */
+    QTabWidget::pane {{
+        border: 1px solid {BORDER};
+        border-radius: 8px;
+        background-color: {BG_CARD};
+        top: -1px;
+    }}
+    QTabBar::tab {{
+        background-color: {BG_SUBTLE};
+        color: {TEXT_SECONDARY};
+        border: 1px solid {BORDER};
+        border-bottom: none;
+        border-top-left-radius: 7px;
+        border-top-right-radius: 7px;
+        padding: 9px 18px;
+        margin-right: 4px;
+        font-weight: 600;
+        font-size: 13px;
+    }}
+    QTabBar::tab:hover {{
+        background-color: #E2E8F0;
+        color: {TEXT_PRIMARY};
+    }}
+    QTabBar::tab:selected {{
+        background-color: {BG_CARD};
+        color: {PRIMARY_PRESSED};
+        border-bottom: 2px solid {PRIMARY};
+    }}
+
     /* Tooltips */
     QToolTip {{
         background-color: {NAVY_900};

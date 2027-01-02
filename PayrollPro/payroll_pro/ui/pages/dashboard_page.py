@@ -65,7 +65,7 @@ class DashboardPage(QWidget):
         # Header
         header = PageHeader(
             "Dashboard Overview",
-            "Live Phase 1 foundation status, user security summary, and database health.",
+            "Live Phase 1 & Phase 2 summary: employees, masters, user security, and database health.",
         )
         self._refresh_btn = QPushButton("Refresh")
         self._refresh_btn.setIcon(render_icon("refresh", theme.TEXT_SECONDARY, 15))
@@ -80,13 +80,13 @@ class DashboardPage(QWidget):
         # KPI Grid (4 cards)
         kpi_grid = QGridLayout()
         kpi_grid.setSpacing(14)
-        self._card_users = StatCard("TOTAL USERS", "0", "0 active administrators", "users", "#2563EB")
-        self._card_active = StatCard("ACTIVE ACCOUNTS", "0", "0 inactive • 0 locked", "shield", "#059669")
-        self._card_audit = StatCard("AUDIT EVENTS", "0", "0 recorded today", "audit", "#7C3AED")
+        self._card_employees = StatCard("EMPLOYEES", "0", "0 active • 0 inactive", "idcard", "#2563EB")
+        self._card_masters = StatCard("DEPARTMENTS", "0", "0 categories • 0 modes", "building", "#059669")
+        self._card_users = StatCard("SYSTEM USERS", "0", "0 active • 0 locked", "users", "#7C3AED")
         self._card_backup = StatCard("LAST BACKUP", "None", "No manual backup yet", "database", "#D97706")
-        kpi_grid.addWidget(self._card_users, 0, 0)
-        kpi_grid.addWidget(self._card_active, 0, 1)
-        kpi_grid.addWidget(self._card_audit, 0, 2)
+        kpi_grid.addWidget(self._card_employees, 0, 0)
+        kpi_grid.addWidget(self._card_masters, 0, 1)
+        kpi_grid.addWidget(self._card_users, 0, 2)
         kpi_grid.addWidget(self._card_backup, 0, 3)
         self._root.addLayout(kpi_grid)
 
@@ -119,6 +119,7 @@ class DashboardPage(QWidget):
             ("db_size", "Database Size"),
             ("schema", "Schema Version"),
             ("backups", "Backup Files Found"),
+            ("audit_count", "Audit Events"),
             ("db_path", "Database File"),
         ]
         for idx, (key, label) in enumerate(rows):
@@ -149,16 +150,17 @@ class DashboardPage(QWidget):
 
         self._qa_buttons: dict[str, QPushButton] = {}
         actions = [
+            ("employees", "Open Employee Master", "idcard", Permission.EMPLOYEES_VIEW),
+            ("masters", "Manage Masters", "building", Permission.EMPLOYEES_VIEW),
+            ("emp_reports", "Employee Reports & Exports", "file_text", Permission.EMPLOYEES_VIEW),
             ("users", "Manage User Accounts", "users", Permission.USERS_VIEW),
             ("backup", "Backup & Restore Database", "database", Permission.BACKUP_CREATE),
             ("audit", "Inspect Audit Logs", "audit", Permission.AUDIT_VIEW),
-            ("roles", "View Roles & Permissions", "shield", Permission.ROLES_VIEW),
-            ("password", "Change My Password", "key", Permission.PASSWORD_CHANGE_OWN),
         ]
         for key, text, icon_name, _perm in actions:
             btn = QPushButton(f"  {text.replace('&', '&&')}")
             btn.setIcon(render_icon(icon_name, theme.PRIMARY, 16))
-            btn.setMinimumHeight(36)
+            btn.setMinimumHeight(34)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setStyleSheet("text-align: left; padding-left: 12px;")
             btn.clicked.connect(lambda _checked=False, k=key: self._navigate(k))
@@ -200,7 +202,7 @@ class DashboardPage(QWidget):
         self._audit_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._audit_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._audit_table.verticalHeader().setVisible(False)
-        self._audit_table.setMinimumHeight(210)
+        self._audit_table.setMinimumHeight(200)
         hdr = self._audit_table.horizontalHeader()
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -222,28 +224,29 @@ class DashboardPage(QWidget):
         phases_row = QHBoxLayout()
         phases_row.setSpacing(8)
         phases = [
-            ("P1", "Foundation & Security", True),
-            ("P2", "Masters & Employees", False),
-            ("P3", "Salary & Advances", False),
-            ("P4", "Attendance & OT", False),
-            ("P5", "Monthly Payroll", False),
-            ("P6", "Payslips & Reports", False),
-            ("P7", "Testing & EXE", False),
+            ("P1", "Foundation & Security", "COMPLETE"),
+            ("P2", "Masters & Employees", "ACTIVE"),
+            ("P3", "Salary & Advances", "PLANNED"),
+            ("P4", "Attendance & OT", "PLANNED"),
+            ("P5", "Monthly Payroll", "PLANNED"),
+            ("P6", "Payslips & Reports", "PLANNED"),
+            ("P7", "Testing & EXE", "PLANNED"),
         ]
-        for code, name, active in phases:
+        for code, name, state in phases:
+            active = state in ("ACTIVE", "COMPLETE")
             chip = QFrame()
             chip.setStyleSheet(
-                f"background-color: {theme.PRIMARY_SOFT if active else theme.BG_SUBTLE};"
-                f"border: 1px solid {theme.PRIMARY_BORDER if active else theme.BORDER};"
+                f"background-color: {theme.PRIMARY_SOFT if state == 'ACTIVE' else (theme.SUCCESS_BG if state == 'COMPLETE' else theme.BG_SUBTLE)};"
+                f"border: 1px solid {theme.PRIMARY_BORDER if state == 'ACTIVE' else (theme.SUCCESS_BORDER if state == 'COMPLETE' else theme.BORDER)};"
                 "border-radius: 7px;"
             )
             cl = QVBoxLayout(chip)
             cl.setContentsMargins(10, 7, 10, 7)
             cl.setSpacing(2)
-            c_lbl = QLabel(f"{code} • {'ACTIVE' if active else 'PLANNED'}")
+            c_lbl = QLabel(f"{code} • {state}")
             c_lbl.setStyleSheet(
                 f"font-size: 10px; font-weight: 700; border: none; background: transparent;"
-                f"color: {theme.PRIMARY_PRESSED if active else theme.TEXT_MUTED};"
+                f"color: {theme.PRIMARY_PRESSED if state == 'ACTIVE' else (theme.SUCCESS_TEXT if state == 'COMPLETE' else theme.TEXT_MUTED)};"
             )
             n_lbl = QLabel(name)
             n_lbl.setStyleSheet(
@@ -267,17 +270,17 @@ class DashboardPage(QWidget):
             self._banner.set_message(str(exc), "danger")
             return
 
+        self._card_employees.update_values(
+            str(summary.total_employees),
+            f"{summary.active_employees} active  •  {summary.inactive_employees} inactive",
+        )
+        self._card_masters.update_values(
+            str(summary.total_departments),
+            f"{summary.active_departments} active  •  {summary.total_categories} categories  •  {summary.total_payment_modes} modes",
+        )
         self._card_users.update_values(
             str(summary.total_users),
-            f"{summary.active_admins} active administrator(s)",
-        )
-        self._card_active.update_values(
-            str(summary.active_users),
-            f"{summary.inactive_users} inactive  •  {summary.locked_users} locked",
-        )
-        self._card_audit.update_values(
-            str(summary.total_audit_events),
-            f"{summary.today_audit_events} event(s) recorded today",
+            f"{summary.active_users} active  •  {summary.active_admins} admin(s)  •  {summary.locked_users} locked",
         )
         if summary.last_backup_at:
             self._card_backup.update_values(
@@ -289,11 +292,14 @@ class DashboardPage(QWidget):
 
         self._sys_values["company"].setText(summary.company_name)
         self._sys_values["period"].setText(f"Calendar Month ({summary.salary_period_label})")
-        self._sys_values["capacity"].setText(f"Up to {summary.max_employees} employees")
+        self._sys_values["capacity"].setText(f"{summary.total_employees} / {summary.max_employees} employees")
         self._sys_values["deployment"].setText(f"{summary.deployment_mode} • Single Company")
         self._sys_values["db_size"].setText(_format_bytes(summary.db_size_bytes))
         self._sys_values["schema"].setText(f"v{summary.schema_version} (SQLite 3, WAL mode)")
         self._sys_values["backups"].setText(f"{summary.total_backups} file(s)")
+        self._sys_values["audit_count"].setText(
+            f"{summary.total_audit_events} total ({summary.today_audit_events} today)"
+        )
         self._sys_values["db_path"].setText(summary.db_path)
 
         is_ok = summary.db_integrity == "Healthy"

@@ -1,8 +1,8 @@
-# Payroll Pro - Phase 1 dependencies
+# Payroll Pro dependencies (Phase 1 & Phase 2)
 PySide6>=6.7,<7
+openpyxl>=3.1
+reportlab>=4.2
 pytest>=8.0
 
-# Planned for future phases (not required in Phase 1):
-# openpyxl>=3.1       # Phase 6: Excel exports
-# reportlab>=4.2      # Phase 6: PDF reports & payslips
+# Planned for future phases:
 # pyinstaller>=6.10   # Phase 7: Windows EXE packaging

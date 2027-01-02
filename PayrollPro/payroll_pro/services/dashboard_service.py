@@ -12,6 +12,12 @@ from payroll_pro.database.repositories import (
     SettingsRepository,
     UserRepository,
 )
+from payroll_pro.database.repositories_phase2 import (
+    CategoryRepository,
+    DepartmentRepository,
+    EmployeeRepository,
+    PaymentModeRepository,
+)
 from payroll_pro.database.schema import get_schema_version
 from payroll_pro.models import DashboardSummary, SessionContext
 from payroll_pro.security.permissions import Permission, RoleCode, require_permission
@@ -19,7 +25,7 @@ from payroll_pro.time_utils import current_salary_period_label
 
 
 class DashboardService:
-    """Computes real Phase 1 dashboard KPIs and system status."""
+    """Computes real Phase 1 & Phase 2 dashboard KPIs and system status."""
 
     def __init__(
         self,
@@ -28,12 +34,20 @@ class DashboardService:
         user_repo: UserRepository | None = None,
         audit_repo: AuditRepository | None = None,
         settings_repo: SettingsRepository | None = None,
+        employee_repo: EmployeeRepository | None = None,
+        department_repo: DepartmentRepository | None = None,
+        category_repo: CategoryRepository | None = None,
+        payment_mode_repo: PaymentModeRepository | None = None,
     ) -> None:
         self._db = db
         self._backup_dir = Path(backup_dir)
         self._users = user_repo or UserRepository()
         self._audit = audit_repo or AuditRepository()
         self._settings = settings_repo or SettingsRepository()
+        self._employees = employee_repo or EmployeeRepository()
+        self._departments = department_repo or DepartmentRepository()
+        self._categories = category_repo or CategoryRepository()
+        self._payment_modes = payment_mode_repo or PaymentModeRepository()
 
     def get_summary(self, session: SessionContext | None) -> DashboardSummary:
         actor = require_permission(session, Permission.DASHBOARD_VIEW)
@@ -51,6 +65,12 @@ class DashboardService:
             total_audit = self._audit.count_all(conn)
             today_audit = self._audit.count_since_date(conn, today_utc)
             recent_logs = self._audit.recent(conn, limit=8) if can_view_audit else []
+
+            total_emp, active_emp, inactive_emp = self._employees.counts(conn)
+            total_depts = self._departments.count(conn)
+            active_depts = self._departments.count(conn, active_only=True)
+            total_cats = self._categories.count(conn)
+            total_modes = self._payment_modes.count(conn)
 
         ok, integrity = self._db.check_integrity()
         total_backups = len(list(self._backup_dir.glob("*.db"))) if self._backup_dir.exists() else 0
@@ -80,4 +100,11 @@ class DashboardService:
             last_backup_file=settings.get("last_backup_file") or None,
             total_backups=total_backups,
             recent_logs=recent_logs,
+            total_employees=total_emp,
+            active_employees=active_emp,
+            inactive_employees=inactive_emp,
+            total_departments=total_depts,
+            active_departments=active_depts,
+            total_categories=total_cats,
+            total_payment_modes=total_modes,
         )

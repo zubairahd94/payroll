@@ -20,7 +20,7 @@ from payroll_pro.security.permissions import (
 )
 from payroll_pro.time_utils import utc_now_iso
 
-LATEST_SCHEMA_VERSION = 1
+LATEST_SCHEMA_VERSION = 2
 
 REQUIRED_TABLES: frozenset[str] = frozenset(
     {
@@ -32,6 +32,17 @@ REQUIRED_TABLES: frozenset[str] = frozenset(
         "audit_logs",
         "app_settings",
         "backup_history",
+    }
+)
+
+PHASE2_TABLES: frozenset[str] = frozenset(
+    {
+        "id_sequences",
+        "departments",
+        "employee_categories",
+        "payment_modes",
+        "employees",
+        "employee_history",
     }
 )
 
@@ -127,6 +138,102 @@ CREATE TABLE IF NOT EXISTS backup_history (
 );
 """
 
+_MIGRATION_V2_SQL = """
+CREATE TABLE IF NOT EXISTS id_sequences (
+    name        TEXT PRIMARY KEY,
+    last_value  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS departments (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    name         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    description  TEXT NOT NULL DEFAULT '',
+    is_active    INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_by   INTEGER,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL,
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS employee_categories (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    name         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    description  TEXT NOT NULL DEFAULT '',
+    is_system    INTEGER NOT NULL DEFAULT 0 CHECK (is_system IN (0, 1)),
+    is_active    INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_by   INTEGER,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL,
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS payment_modes (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    name         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    description  TEXT NOT NULL DEFAULT '',
+    is_system    INTEGER NOT NULL DEFAULT 0 CHECK (is_system IN (0, 1)),
+    is_active    INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_by   INTEGER,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL,
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS employees (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    emp_code        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    full_name       TEXT NOT NULL,
+    gender          TEXT NOT NULL CHECK (gender IN ('Male', 'Female', 'Other')),
+    date_of_birth   TEXT NOT NULL,
+    date_of_joining TEXT NOT NULL,
+    department_id   INTEGER NOT NULL,
+    designation     TEXT NOT NULL,
+    category_id     INTEGER NOT NULL,
+    mobile_number   TEXT NOT NULL DEFAULT '',
+    address         TEXT NOT NULL DEFAULT '',
+    is_active       INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    deactivated_at  TEXT,
+    created_by      INTEGER,
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL,
+    FOREIGN KEY (department_id) REFERENCES departments(id),
+    FOREIGN KEY (category_id) REFERENCES employee_categories(id),
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_employees_name ON employees(full_name COLLATE NOCASE);
+CREATE INDEX IF NOT EXISTS idx_employees_department ON employees(department_id);
+CREATE INDEX IF NOT EXISTS idx_employees_category ON employees(category_id);
+CREATE INDEX IF NOT EXISTS idx_employees_active ON employees(is_active);
+
+CREATE TABLE IF NOT EXISTS employee_history (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id     INTEGER NOT NULL,
+    event_type      TEXT NOT NULL,
+    summary         TEXT NOT NULL,
+    changes_json    TEXT,
+    actor_user_id   INTEGER,
+    actor_username  TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE,
+    FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_employee_history_emp ON employee_history(employee_id, id DESC);
+"""
+
+PREDEFINED_CATEGORIES: tuple[tuple[str, str], ...] = (
+    ("ESI", "Covered under Employees' State Insurance (ESI)."),
+    ("PF", "Covered under Provident Fund (PF)."),
+    ("ESI + PF", "Covered under both ESI and Provident Fund."),
+    ("Non", "Non-statutory employee category (neither ESI nor PF)."),
+)
+
+PREDEFINED_PAYMENT_MODES: tuple[tuple[str, str], ...] = (
+    ("Cash", "Salary disbursement by cash."),
+    ("Bank", "Salary disbursement via bank transfer."),
+)
+
 
 def _seed_roles_and_permissions(conn: sqlite3.Connection, now: str) -> None:
     for code, name, description in ROLE_DEFINITIONS:
@@ -193,20 +300,85 @@ def _seed_default_settings(conn: sqlite3.Connection, now: str) -> None:
         )
 
 
-def initialize_database(db: DatabaseManager) -> None:
-    """Create schema tables idempotently and seed baseline RBAC & company settings."""
-    now = utc_now_iso()
-    try:
-        with db.connection() as conn:
-            conn.executescript(_SCHEMA_SQL)
+def _seed_phase2_masters(conn: sqlite3.Connection, now: str) -> None:
+    conn.execute(
+        "INSERT OR IGNORE INTO id_sequences (name, last_value) VALUES ('employee', 0)"
+    )
+    for name, description in PREDEFINED_CATEGORIES:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO employee_categories (
+                name, description, is_system, is_active, created_by, created_at, updated_at
+            ) VALUES (?, ?, 1, 1, NULL, ?, ?)
+            """,
+            (name, description, now, now),
+        )
+    for name, description in PREDEFINED_PAYMENT_MODES:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO payment_modes (
+                name, description, is_system, is_active, created_by, created_at, updated_at
+            ) VALUES (?, ?, 1, 1, NULL, ?, ?)
+            """,
+            (name, description, now, now),
+        )
+
+
+def _apply_migrations(db: DatabaseManager, now: str) -> None:
+    with db.connection() as conn:
+        row = conn.execute(
+            "SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations"
+        ).fetchone()
+        current_version = int(row["v"]) if row else 0
+
+    if current_version < 1:
         with db.transaction() as conn:
             conn.execute(
                 """
                 INSERT OR IGNORE INTO schema_migrations (version, description, applied_at)
                 VALUES (?, ?, ?)
                 """,
-                (1, "Phase 1 foundation: roles, permissions, users, audit_logs, settings, backup_history", now),
+                (
+                    1,
+                    "Phase 1 foundation: roles, permissions, users, audit_logs, settings, backup_history",
+                    now,
+                ),
             )
+
+    if current_version < 2:
+        with db.connection() as conn:
+            conn.executescript(_MIGRATION_V2_SQL)
+        with db.transaction() as conn:
+            _seed_phase2_masters(conn, now)
+            conn.execute(
+                """
+                INSERT INTO app_settings (key, value, updated_at, updated_by)
+                VALUES ('app_phase', ?, ?, NULL)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+                """,
+                (str(CURRENT_PHASE), now),
+            )
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO schema_migrations (version, description, applied_at)
+                VALUES (?, ?, ?)
+                """,
+                (
+                    2,
+                    "Phase 2 masters & employees: departments, employee_categories, payment_modes, employees, employee_history, id_sequences",
+                    now,
+                ),
+            )
+
+
+def initialize_database(db: DatabaseManager) -> None:
+    """Create schema tables idempotently, apply pending migrations, and seed baseline data."""
+    now = utc_now_iso()
+    try:
+        with db.connection() as conn:
+            conn.executescript(_SCHEMA_SQL)
+        _apply_migrations(db, now)
+        with db.transaction() as conn:
             _seed_roles_and_permissions(conn, now)
             _seed_default_settings(conn, now)
     except sqlite3.Error as exc:
@@ -216,7 +388,9 @@ def initialize_database(db: DatabaseManager) -> None:
 def get_schema_version(db: DatabaseManager) -> int:
     try:
         with db.connection() as conn:
-            row = conn.execute("SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations").fetchone()
+            row = conn.execute(
+                "SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations"
+            ).fetchone()
             return int(row["v"]) if row else 0
     except sqlite3.Error as exc:
         raise DatabaseError(f"Failed to read schema version: {exc}") from exc

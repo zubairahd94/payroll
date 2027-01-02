@@ -40,13 +40,14 @@ def test_main_window_admin_navigates_all_pages(ctx: AppContext, admin_session) -
     win = MainWindow(ctx, admin_session)
     for key in (
         "dashboard",
+        "masters",
+        "employees",
+        "emp_reports",
         "users",
         "roles",
         "audit",
         "backup",
         "password",
-        "masters",
-        "employees",
         "salary",
         "attendance",
         "payroll",
@@ -62,9 +63,43 @@ def test_main_window_viewer_gates_restricted_nav(ctx: AppContext, make_user_sess
     viewer = make_user_session("view_ui", RoleCode.VIEWER, "Viewer UI")
     win = MainWindow(ctx, viewer)
     assert win._nav_buttons["dashboard"].isEnabled() is True
+    assert win._nav_buttons["masters"].isEnabled() is True
+    assert win._nav_buttons["employees"].isEnabled() is True
+    assert win._nav_buttons["emp_reports"].isEnabled() is True
     assert win._nav_buttons["roles"].isEnabled() is True
     assert win._nav_buttons["password"].isEnabled() is True
     assert win._nav_buttons["users"].isEnabled() is False
     assert win._nav_buttons["audit"].isEnabled() is False
     assert win._nav_buttons["backup"].isEnabled() is False
     win.close()
+
+
+def test_phase2_dialogs_instantiate(ctx: AppContext, admin_session) -> None:
+    from payroll_pro.services.master_service import MasterKind
+    from payroll_pro.ui.dialogs.employee_dialog import EmployeeDialog
+    from payroll_pro.ui.dialogs.employee_profile_dialog import EmployeeProfileDialog
+    from payroll_pro.ui.dialogs.master_dialog import MasterDialog
+
+    _get_qapp()
+    dept = ctx.masters.create_item(admin_session, MasterKind.DEPARTMENT, name="Production")
+    cats = ctx.masters.list_categories(admin_session)
+    emp = ctx.employees.register_employee(
+        admin_session,
+        full_name="UI Test Employee",
+        gender="Male",
+        date_of_birth="1992-01-01",
+        date_of_joining="2025-01-01",
+        department_id=dept.id,
+        designation="Operator",
+        category_id=cats[0].id,
+    )
+
+    m_dlg = MasterDialog(ctx.masters, admin_session, MasterKind.DEPARTMENT, "Department")
+    e_dlg = EmployeeDialog(ctx.employees, admin_session, [dept], cats)
+    p_dlg = EmployeeProfileDialog(ctx.employees, admin_session, emp)
+    assert "Department" in m_dlg.windowTitle()
+    assert "Employee" in e_dlg.windowTitle()
+    assert emp.emp_code in p_dlg.windowTitle()
+    m_dlg.close()
+    e_dlg.close()
+    p_dlg.close()
