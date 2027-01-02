@@ -79,7 +79,7 @@ def test_all_five_reports_excel_pdf_and_html(ctx: AppContext, admin_session, tmp
 
     # Printable HTML
     html_out = ctx.reports.render_printable_html(admin_session, master)
-    assert "Reliance Poly Pack" in html_out
+    assert "Payroll Pro" in html_out
     assert "Amit Patel" in html_out
     assert "Kavita Shah" in html_out
 

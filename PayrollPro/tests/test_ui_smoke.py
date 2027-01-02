@@ -49,6 +49,7 @@ def test_main_window_admin_navigates_all_pages(ctx: AppContext, admin_session) -
         "advance_recovery",
         "financial_ledger",
         "phase3_reports",
+        "attendance_overview",
         "attendance_daily",
         "shifts",
         "biometric_import",

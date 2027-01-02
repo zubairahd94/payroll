@@ -121,6 +121,14 @@ class PayslipService:
                 updated_by=actor.user.id,
                 updated_at=now,
             )
+            conn.execute(
+                """
+                INSERT INTO app_settings (key, value, updated_at, updated_by)
+                VALUES ('company_name', ?, ?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by
+                """,
+                (clean_co, now, actor.user.id),
+            )
             self._audit.log(
                 conn,
                 action="PAYSLIP_SETTINGS_UPDATED",

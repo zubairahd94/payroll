@@ -1254,7 +1254,7 @@ def _seed_phase5_defaults(conn: sqlite3.Connection, now: str) -> None:
 _MIGRATION_V6_SQL = """
 CREATE TABLE IF NOT EXISTS payslip_settings (
     id                     INTEGER PRIMARY KEY CHECK (id = 1),
-    company_name           TEXT NOT NULL DEFAULT 'Reliance Poly Pack',
+    company_name           TEXT NOT NULL DEFAULT '',
     company_address        TEXT NOT NULL DEFAULT '',
     company_logo_path      TEXT NOT NULL DEFAULT '',
     company_phone          TEXT NOT NULL DEFAULT '',

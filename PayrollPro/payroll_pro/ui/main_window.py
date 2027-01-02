@@ -33,6 +33,7 @@ from payroll_pro.ui.icons import render_icon
 from payroll_pro.ui.pages.advance_recovery_page import AdvanceRecoveryPage
 from payroll_pro.ui.pages.advance_schedules_page import AdvanceSchedulesPage
 from payroll_pro.ui.pages.advances_page import AdvancesPage
+from payroll_pro.ui.pages.attendance_overview_page import AttendanceOverviewPage
 from payroll_pro.ui.pages.attendance_page import AttendancePage
 from payroll_pro.ui.pages.attendance_settings_page import AttendanceSettingsPage
 from payroll_pro.ui.pages.audit_logs_page import AuditLogsPage
@@ -90,7 +91,8 @@ class MainWindow(QMainWindow):
         self._session = session
         self._ctx.auth.set_session(session)
 
-        self.setWindowTitle(f"{APP_NAME} — {COMPANY_NAME}")
+        co_name = self._ctx.get_company_name()
+        self.setWindowTitle(f"{APP_NAME} — {co_name}" if co_name else APP_NAME)
         icon_file = resource_root() / "assets" / "payroll_pro.png"
         if icon_file.is_file():
             self.setWindowIcon(QIcon(str(icon_file)))
@@ -111,6 +113,7 @@ class MainWindow(QMainWindow):
             NavItem("financial_ledger", "Employee Financial Ledger", "Compensation  /  Financial Ledger", "audit", "COMPENSATION & ADVANCES", Permission.SALARY_VIEW),
             NavItem("phase3_reports", "Salary & Advance Reports", "Compensation  /  Reports & Exports", "file_text", "COMPENSATION & ADVANCES", Permission.SALARY_VIEW),
             # Phase 4 active modules
+            NavItem("attendance_overview", "Attendance Overview", "Attendance  /  Excel Monthly Grid (P/A/H/O)", "clock", "ATTENDANCE & OVERTIME", Permission.ATTENDANCE_VIEW),
             NavItem("attendance_daily", "Daily Attendance", "Attendance  /  Daily Attendance", "clock", "ATTENDANCE & OVERTIME", Permission.ATTENDANCE_VIEW),
             NavItem("shifts", "Shift Master", "Attendance  /  Shift Master", "clock", "ATTENDANCE & OVERTIME", Permission.ATTENDANCE_VIEW),
             NavItem("biometric_import", "Biometric Import", "Attendance  /  Biometric Import", "database", "ATTENDANCE & OVERTIME", Permission.ATTENDANCE_VIEW),
@@ -183,10 +186,10 @@ class MainWindow(QMainWindow):
         bl.setSpacing(2)
         b_title = QLabel("PAYROLL PRO")
         b_title.setObjectName("BrandTitle")
-        b_sub = QLabel(COMPANY_NAME)
-        b_sub.setObjectName("BrandSubtitle")
+        self._brand_sub = QLabel(self._ctx.get_company_name() or "Company Not Set")
+        self._brand_sub.setObjectName("BrandSubtitle")
         bl.addWidget(b_title)
-        bl.addWidget(b_sub)
+        bl.addWidget(self._brand_sub)
         layout.addWidget(brand)
 
         # Scrollable nav list
@@ -327,6 +330,7 @@ class MainWindow(QMainWindow):
         self._pages["advance_recovery"] = AdvanceRecoveryPage(self._ctx)
         self._pages["financial_ledger"] = FinancialLedgerPage(self._ctx)
         self._pages["phase3_reports"] = Phase3ReportsPage(self._ctx)
+        self._pages["attendance_overview"] = AttendanceOverviewPage(self._ctx)
         self._pages["attendance_daily"] = AttendancePage(self._ctx)
         self._pages["shifts"] = ShiftsPage(self._ctx)
         self._pages["biometric_import"] = BiometricImportPage(self._ctx)
@@ -372,6 +376,10 @@ class MainWindow(QMainWindow):
                 f"Your role ({self._session.user.role_name}) does not have permission to open '{item.label}'.",
             )
             return
+
+        co_name = self._ctx.get_company_name()
+        self._brand_sub.setText(co_name or "Company Not Set")
+        self.setWindowTitle(f"{APP_NAME} — {co_name}" if co_name else APP_NAME)
 
         self._stack.setCurrentWidget(page)
         self._header_title.setText(item.label)

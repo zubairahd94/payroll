@@ -17,7 +17,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
 
-from payroll_pro.config import COMPANY_NAME
+from payroll_pro.company_info import get_display_company_name
 from payroll_pro.database.connection import DatabaseManager
 from payroll_pro.database.repositories_phase2 import DepartmentRepository, EmployeeRepository
 from payroll_pro.database.repositories_phase5 import PayrollRepository
@@ -313,7 +313,7 @@ class Phase6ReportService:
         ws.title = report.title[:31]
         cc = max(1, len(report.headers))
         ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=cc)
-        ws.cell(1, 1, f"{COMPANY_NAME} — {report.title}").font = Font(bold=True, size=14, color="FFFFFF")
+        ws.cell(1, 1, f"{get_display_company_name(self._db)} — {report.title}").font = Font(bold=True, size=14, color="FFFFFF")
         ws.cell(1, 1).fill = PatternFill("solid", fgColor="0F172A")
         ws.row_dimensions[1].height = 28
         ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=cc)
@@ -358,7 +358,7 @@ class Phase6ReportService:
         dest.parent.mkdir(parents=True, exist_ok=True)
         doc = SimpleDocTemplate(
             str(dest), pagesize=landscape(A4), leftMargin=8 * mm, rightMargin=8 * mm,
-            topMargin=12 * mm, bottomMargin=12 * mm, title=f"{COMPANY_NAME} - {report.title}",
+            topMargin=12 * mm, bottomMargin=12 * mm, title=f"{get_display_company_name(self._db)} - {report.title}",
         )
         styles = getSampleStyleSheet()
         ts = ParagraphStyle("P6T", parent=styles["Heading1"], fontName="Helvetica-Bold", fontSize=13, textColor=colors.HexColor("#0F172A"), spaceAfter=2)
@@ -369,7 +369,7 @@ class Phase6ReportService:
         ns = ParagraphStyle("P6N", parent=cs, alignment=2)
         summary_txt = " &nbsp;|&nbsp; ".join(f"<b>{html.escape(k)}:</b> {html.escape(v)}" for k, v in report.summary_pairs)
         story = [
-            Paragraph(f"{html.escape(COMPANY_NAME)} — {html.escape(report.title)}", ts),
+            Paragraph(f"{html.escape(get_display_company_name(self._db))} — {html.escape(report.title)}", ts),
             Paragraph(f"Generated: {html.escape(report.generated_at)} &nbsp;|&nbsp; Filter: {html.escape(report.filter_summary)} &nbsp;|&nbsp; {summary_txt}", ms),
         ]
         data = [[Paragraph(html.escape(h), hs) for h in report.headers]]
@@ -409,4 +409,4 @@ class Phase6ReportService:
             for ri, r in enumerate(report.rows)
         ) if report.rows else f"<tr><td colspan='{len(report.headers)}' style='text-align:center;padding:10px;'>No records found.</td></tr>"
         summary = " | ".join(f"<b>{html.escape(k)}:</b> {html.escape(v)}" for k, v in report.summary_pairs)
-        return f"<html><head><style>body{{font-family:Arial;font-size:8pt;color:#0f172a;}}table{{width:100%;border-collapse:collapse;}}th{{background:#0f172a;color:#fff;padding:4px;border:1px solid #cbd5e1;}}td{{padding:3px 4px;border:1px solid #cbd5e1;}}</style></head><body><h2>{html.escape(COMPANY_NAME)} — {html.escape(report.title)}</h2><div>Generated: {html.escape(report.generated_at)} | Filter: {html.escape(report.filter_summary)} | {summary}</div><table><thead><tr>{hdrs}</tr></thead><tbody>{body}</tbody></table></body></html>"
+        return f"<html><head><style>body{{font-family:Arial;font-size:8pt;color:#0f172a;}}table{{width:100%;border-collapse:collapse;}}th{{background:#0f172a;color:#fff;padding:4px;border:1px solid #cbd5e1;}}td{{padding:3px 4px;border:1px solid #cbd5e1;}}</style></head><body><h2>{html.escape(get_display_company_name(self._db))} — {html.escape(report.title)}</h2><div>Generated: {html.escape(report.generated_at)} | Filter: {html.escape(report.filter_summary)} | {summary}</div><table><thead><tr>{hdrs}</tr></thead><tbody>{body}</tbody></table></body></html>"

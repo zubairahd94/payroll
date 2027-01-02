@@ -102,7 +102,7 @@ def test_all_nine_phase3_reports_excel_pdf_and_rbac(
         rep = ctx.phase3_reports.build_report(admin_session, key)
         assert len(rep.rows) >= 1, f"Expected rows for report {key}"
         html_out = ctx.phase3_reports.render_printable_html(viewer, rep)
-        assert "Reliance Poly Pack" in html_out
+        assert "Payroll Pro" in html_out
 
         xlsx_path = ctx.phase3_reports.export_excel(admin_session, rep, tmp_path / f"{key}.xlsx")
         assert xlsx_path.exists()

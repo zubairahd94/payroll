@@ -46,7 +46,7 @@ class SetupAdminDialog(QDialog):
 
         brand = BrandPanel(
             "Welcome to Payroll Pro",
-            f"Complete this one-time setup wizard to configure {COMPANY_NAME}, "
+            "Complete this one-time setup wizard to configure your company name, "
             "initial application settings, and your primary Administrator account.",
         )
         root.addWidget(brand)
@@ -124,7 +124,8 @@ class SetupAdminDialog(QDialog):
 
         lbl_co = QLabel("Company Name *")
         lbl_co.setObjectName("FormLabel")
-        self._co_name = QLineEdit(COMPANY_NAME)
+        self._co_name = QLineEdit()
+        self._co_name.setPlaceholderText("Enter your company name")
         lay.addWidget(lbl_co)
         lay.addWidget(self._co_name)
 

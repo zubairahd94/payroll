@@ -170,7 +170,7 @@ class EmployeeDialog(QDialog):
             self._address.setPlainText(editing_employee.address)
 
         note = QLabel(
-            "Note: Bank details, photos, documents, salary, and attendance are intentionally deferred to later phases."
+            "Tip: Employee Name and all profile details can be updated anytime. Every change is recorded in employee history."
         )
         note.setWordWrap(True)
         note.setStyleSheet(f"font-size: 11px; color: {theme.TEXT_MUTED};")

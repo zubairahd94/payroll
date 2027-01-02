@@ -21,7 +21,7 @@ def run_app() -> int:
     """Initialize Payroll Pro desktop UI and manage authentication transitions."""
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
-    app.setOrganizationName(COMPANY_NAME)
+    app.setOrganizationName(COMPANY_NAME or APP_NAME)
     icon_file = resource_root() / "assets" / "payroll_pro.png"
     if icon_file.is_file():
         app.setWindowIcon(QIcon(str(icon_file)))

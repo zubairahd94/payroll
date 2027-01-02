@@ -147,10 +147,15 @@ class EmployeesPage(QWidget):
         self._edit_btn = QPushButton("Edit")
         self._edit_btn.clicked.connect(self._on_edit)
         self._toggle_btn = QPushButton("Deactivate")
+        self._edit_name_btn = QPushButton("Edit Name")
+        self._edit_name_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._edit_name_btn.clicked.connect(self._on_rename)
+
         self._toggle_btn.setProperty("variant", "danger")
         self._toggle_btn.clicked.connect(self._on_toggle_active)
 
         bar.addWidget(self._profile_btn)
+        bar.addWidget(self._edit_name_btn)
         bar.addWidget(self._edit_btn)
         bar.addWidget(self._toggle_btn)
         cl.addLayout(bar)
@@ -295,8 +300,10 @@ class EmployeesPage(QWidget):
         has_sel = selected is not None
 
         self._profile_btn.setEnabled(has_sel)
+        self._edit_name_btn.setVisible(can_manage)
         self._edit_btn.setVisible(can_manage)
         self._toggle_btn.setVisible(can_manage)
+        self._edit_name_btn.setEnabled(can_manage and has_sel)
         self._edit_btn.setEnabled(can_manage and has_sel)
         self._toggle_btn.setEnabled(can_manage and has_sel)
 
@@ -362,6 +369,42 @@ class EmployeesPage(QWidget):
                 self._banner.set_message(
                     f"Employee '{dlg.saved_employee.emp_code}' updated successfully.", "success"
                 )
+
+    def _on_rename(self) -> None:
+        session = self._ctx.auth.current_session
+        emp = self._selected_employee()
+        if session is None or emp is None or not self._can_manage():
+            return
+        new_name, ok = QInputDialog.getText(
+            self,
+            f"Edit Employee Name — {emp.emp_code}",
+            "Employee Name:",
+            text=emp.full_name,
+        )
+        if not ok:
+            return
+        try:
+            updated = self._ctx.employees.update_employee(
+                session,
+                employee_id=emp.id,
+                full_name=new_name,
+                gender=emp.gender,
+                date_of_birth=emp.date_of_birth,
+                date_of_joining=emp.date_of_joining,
+                department_id=emp.department_id,
+                designation=emp.designation,
+                category_id=emp.category_id,
+                mobile_number=emp.mobile_number,
+                address=emp.address,
+            )
+        except PayrollProError as exc:
+            self._banner.set_message(str(exc), "danger")
+            return
+        self.refresh()
+        self._banner.set_message(
+            f"Employee '{updated.emp_code}' renamed to '{updated.full_name}'.",
+            "success",
+        )
 
     def _on_toggle_active(self) -> None:
         session = self._ctx.auth.current_session

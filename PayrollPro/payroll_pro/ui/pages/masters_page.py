@@ -284,7 +284,7 @@ class MastersPage(QWidget):
         root.addWidget(
             PageHeader(
                 "Departments, Categories & Payment Modes",
-                "Maintain Reliance Poly Pack reference masters used by employee registration and payroll.",
+                "Maintain reference masters used by employee registration and payroll.",
             )
         )
 

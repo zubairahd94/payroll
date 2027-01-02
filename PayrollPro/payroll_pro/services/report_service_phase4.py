@@ -17,7 +17,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
 
-from payroll_pro.config import COMPANY_NAME
+from payroll_pro.company_info import get_display_company_name
 from payroll_pro.database.connection import DatabaseManager
 from payroll_pro.database.repositories_phase2 import DepartmentRepository, EmployeeRepository
 from payroll_pro.database.repositories_phase4 import (
@@ -396,7 +396,7 @@ class Phase4ReportService:
         col_count = max(1, len(report.headers))
 
         ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=col_count)
-        ws.cell(1, 1, f"{COMPANY_NAME} — {report.title}").font = Font(bold=True, size=14, color="FFFFFF")
+        ws.cell(1, 1, f"{get_display_company_name(self._db)} — {report.title}").font = Font(bold=True, size=14, color="FFFFFF")
         ws.cell(1, 1).fill = PatternFill("solid", fgColor="0F172A")
         ws.cell(1, 1).alignment = Alignment(horizontal="left", vertical="center")
         ws.row_dimensions[1].height = 28
@@ -463,7 +463,7 @@ class Phase4ReportService:
             rightMargin=10 * mm,
             topMargin=13 * mm,
             bottomMargin=13 * mm,
-            title=f"{COMPANY_NAME} - {report.title}",
+            title=f"{get_display_company_name(self._db)} - {report.title}",
         )
         styles = getSampleStyleSheet()
         title_style = ParagraphStyle("P4Title", parent=styles["Heading1"], fontName="Helvetica-Bold", fontSize=14, textColor=colors.HexColor("#0F172A"), spaceAfter=2)
@@ -476,7 +476,7 @@ class Phase4ReportService:
             f"<b>{html.escape(k)}:</b> {html.escape(v)}" for k, v in report.summary_pairs
         )
         story = [
-            Paragraph(f"{html.escape(COMPANY_NAME)} — {html.escape(report.title)}", title_style),
+            Paragraph(f"{html.escape(get_display_company_name(self._db))} — {html.escape(report.title)}", title_style),
             Paragraph(
                 f"Generated: {html.escape(report.generated_at)} &nbsp;|&nbsp; "
                 f"Filter: {html.escape(report.filter_summary)} &nbsp;|&nbsp; {summary_txt}",
@@ -522,7 +522,7 @@ class Phase4ReportService:
             canvas.saveState()
             canvas.setFont("Helvetica", 7.5)
             canvas.setFillColor(colors.HexColor("#64748B"))
-            canvas.drawString(10 * mm, 7 * mm, f"{COMPANY_NAME} — Payroll Pro (Confidential)")
+            canvas.drawString(10 * mm, 7 * mm, f"{get_display_company_name(self._db)} — Payroll Pro (Confidential)")
             canvas.drawRightString(landscape(A4)[0] - 10 * mm, 7 * mm, f"Page {doc_obj.page}")
             canvas.restoreState()
 
@@ -574,7 +574,7 @@ class Phase4ReportService:
             th {{ background: #0f172a; color: #fff; padding: 5px; font-size: 7.2pt; border: 1px solid #cbd5e1; }}
             td {{ padding: 4px 5px; font-size: 7.2pt; border: 1px solid #cbd5e1; }}
         </style></head><body>
-            <h1>{html.escape(COMPANY_NAME)} — {html.escape(report.title)}</h1>
+            <h1>{html.escape(get_display_company_name(self._db))} — {html.escape(report.title)}</h1>
             <div class="meta">Generated: {html.escape(report.generated_at)} | Filter: {html.escape(report.filter_summary)} | {summary_html}</div>
             <table><thead><tr>{headers_html}</tr></thead><tbody>{body_html}</tbody></table>
         </body></html>

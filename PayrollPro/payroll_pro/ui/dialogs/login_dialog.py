@@ -45,7 +45,7 @@ class LoginDialog(QDialog):
 
         brand = BrandPanel(
             "Secure Desktop Sign In",
-            f"Authorized staff sign-in for {COMPANY_NAME}. "
+            "Authorized staff sign-in. "
             "All authentication attempts and account changes are recorded in the audit log.",
         )
         root.addWidget(brand)

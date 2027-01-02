@@ -60,3 +60,14 @@ class AppContext:
         self.bank_export = BankExportService(self.db, self.audit)
         self.phase6_reports = Phase6ReportService(self.db, self.audit)
         self.dashboard = DashboardService(self.db, self.paths.backup_dir)
+
+    def get_company_name(self) -> str:
+        """Read configured company name from DB (returns empty string if not set yet)."""
+        with self.db.connection() as conn:
+            row = conn.execute("SELECT value FROM app_settings WHERE key = 'company_name'").fetchone()
+            if row and str(row[0]).strip():
+                return str(row[0]).strip()
+            row2 = conn.execute("SELECT company_name FROM payslip_settings WHERE id = 1").fetchone()
+            if row2 and str(row2[0]).strip():
+                return str(row2[0]).strip()
+        return ""

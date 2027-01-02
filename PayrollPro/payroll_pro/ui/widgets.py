@@ -229,7 +229,7 @@ class BrandPanel(QFrame):
         logo.setStyleSheet("color: #FFFFFF; font-size: 24px; font-weight: 800; letter-spacing: 1px;")
         layout.addWidget(logo)
 
-        company = QLabel("Reliance Poly Pack")
+        company = QLabel("Desktop Payroll Management")
         company.setStyleSheet("color: #93C5FD; font-size: 14px; font-weight: 600;")
         layout.addWidget(company)
 

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import calendar
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import sqlite3
 from typing import Any
 
@@ -24,6 +25,8 @@ from payroll_pro.models import (
     AttendanceHistoryEntry,
     AttendanceRecord,
     AttendanceSettings,
+    Employee,
+    EmployeeFilter,
     Holiday,
     LeaveRecord,
     OvertimeRecord,
@@ -1094,6 +1097,191 @@ class AttendanceService:
         require_permission(session, Permission.ATTENDANCE_VIEW)
         with self._db.connection() as conn:
             return self._attendance.list_history(conn, attendance_id)
+
+    def apply_grid_code(
+        self,
+        session: SessionContext | None,
+        *,
+        employee_id: int,
+        attendance_date: str,
+        code: str,
+        shift_id: int | None = None,
+        ot_hours: str | float = 2.0,
+        auto_approve_ot: bool = False,
+    ) -> str:
+        """Apply Excel-style quick code for an employee/day cell.
+
+        Codes:
+            P  -> Present
+            A  -> Absent
+            H  -> Half Day
+            O  -> Overtime (ensures Present if missing + creates OT record if none exists for that date)
+            WO -> Weekly Off
+            HD -> Holiday
+            L  -> Leave
+            W  -> Work From Home
+        Returns the normalized saved code string.
+        """
+        require_permission(session, Permission.ATTENDANCE_MANAGE)
+        iso_date = _validate_iso_date(attendance_date, "Attendance Date")
+        norm = code.strip().upper()
+        code_to_status = {
+            "P": "Present",
+            "A": "Absent",
+            "H": "Half Day",
+            "WO": "Weekly Off",
+            "HD": "Holiday",
+            "L": "Leave",
+            "W": "Work From Home",
+        }
+        if norm != "O" and norm not in code_to_status:
+            raise ValidationError(
+                f"Invalid code '{code}'. Use: P (Present), A (Absent), H (Half Day), "
+                "O (Overtime), WO (Weekly Off), HD (Holiday), L (Leave), or W (WFH)."
+            )
+
+        # Resolve shift: explicit -> employee assigned -> first active shift
+        resolved_shift_id = shift_id
+        with self._db.connection() as conn:
+            existing_rows, _ = self._attendance.query(
+                conn, date_from=iso_date, date_to=iso_date, employee_id=employee_id, limit=10
+            )
+            existing = existing_rows[0] if existing_rows else None
+            if existing is not None:
+                resolved_shift_id = existing.shift_id
+            elif resolved_shift_id is None:
+                assigned = self._shift_assigns.get_current_shift(conn, employee_id)
+                if assigned:
+                    resolved_shift_id = assigned.id
+                else:
+                    shs = self._shifts.list_all(conn, active_only=True)
+                    if not shs:
+                        raise ValidationError(
+                            "No active shift exists yet. Create a shift under Shift Master first."
+                        )
+                    resolved_shift_id = shs[0].id
+
+            existing_ot = self._overtime.list_records(
+                conn, date_from=iso_date, date_to=iso_date, employee_id=employee_id
+            )
+
+        if norm == "O":
+            try:
+                hrs = Decimal(str(ot_hours).strip())
+            except InvalidOperation as exc:
+                raise ValidationError("OT hours must be a positive number.") from exc
+            ot_minutes = int((hrs * Decimal("60")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            if ot_minutes <= 0:
+                raise ValidationError("OT hours must be greater than zero.")
+
+            # Ensure attendance row exists (defaulting to Present if blank)
+            if existing is None:
+                self.record_attendance(
+                    session,
+                    employee_id=employee_id,
+                    attendance_date=iso_date,
+                    shift_id=resolved_shift_id,
+                    status="Present",
+                    remarks="Marked via Attendance Overview (O)",
+                    source="MANUAL",
+                )
+            elif existing.status == "Absent":
+                self.update_attendance(
+                    session,
+                    existing.id,
+                    status="Present",
+                    remarks="Updated via Attendance Overview (O)",
+                )
+
+            # Create OT entry only if one doesn't already exist on that date
+            if not existing_ot:
+                ot_type = "Normal Day"
+                if existing and existing.status == "Weekly Off":
+                    ot_type = "Weekly Off"
+                elif existing and existing.status == "Holiday":
+                    ot_type = "Holiday"
+                ot_rec = self.record_overtime(
+                    session,
+                    employee_id=employee_id,
+                    ot_date=iso_date,
+                    ot_type=ot_type,
+                    regular_minutes=0,
+                    ot_minutes=ot_minutes,
+                    reason="Manual grid entry (O)",
+                )
+                if auto_approve_ot and session is not None and session.has_permission(Permission.OVERTIME_APPROVE):
+                    self.approve_overtime(session, ot_rec.id, "Auto-approved from Attendance Overview")
+            return "O"
+
+        target_status = code_to_status[norm]
+        if existing is None:
+            self.record_attendance(
+                session,
+                employee_id=employee_id,
+                attendance_date=iso_date,
+                shift_id=resolved_shift_id,
+                status=target_status,
+                remarks=f"Grid entry ({norm})",
+                source="MANUAL",
+            )
+        else:
+            self.update_attendance(
+                session,
+                existing.id,
+                in_time=existing.in_time,
+                out_time=existing.out_time,
+                status=target_status,
+                remarks=f"Grid entry ({norm})",
+            )
+        return norm
+
+    def get_monthly_grid(
+        self,
+        session: SessionContext | None,
+        *,
+        year: int,
+        month: int,
+        department_id: int | None = None,
+        search: str = "",
+    ) -> tuple[list[Employee], dict[tuple[int, int], tuple[str, str]], dict[tuple[int, int], int]]:
+        """Return (employees, att_map[(emp_id, day)]=(status, tooltip), ot_map[(emp_id, day)]=ot_minutes)."""
+        require_permission(session, Permission.ATTENDANCE_VIEW)
+        last_day = calendar.monthrange(year, month)[1]
+        d_from = f"{year:04d}-{month:02d}-01"
+        d_to = f"{year:04d}-{month:02d}-{last_day:02d}"
+
+        with self._db.connection() as conn:
+            emps, _ = self._employees.query(
+                conn,
+                EmployeeFilter(
+                    search=search.strip(),
+                    department_id=department_id,
+                    status="Active",
+                    limit=10000,
+                    offset=0,
+                ),
+            )
+            att_rows, _ = self._attendance.query(
+                conn, date_from=d_from, date_to=d_to, department_id=department_id, limit=50000
+            )
+            ot_rows = self._overtime.list_records(
+                conn, date_from=d_from, date_to=d_to, department_id=department_id
+            )
+
+        att_map: dict[tuple[int, int], tuple[str, str]] = {}
+        for r in att_rows:
+            day = int(r.attendance_date.split("-")[2])
+            att_map[(r.employee_id, day)] = (r.status, r.remarks or r.status)
+
+        ot_map: dict[tuple[int, int], int] = {}
+        for o in ot_rows:
+            if o.status == "Rejected":
+                continue
+            day = int(o.ot_date.split("-")[2])
+            key = (o.employee_id, day)
+            ot_map[key] = ot_map.get(key, 0) + o.ot_minutes
+
+        return emps, att_map, ot_map
 
     # ------------------------------------------------------------------
     # Overtime Management (Only Approved OT eligible for Phase 5 payroll)

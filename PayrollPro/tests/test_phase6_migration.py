@@ -73,7 +73,7 @@ def test_migrate_v5_to_v6_preserves_records_and_seeds_generic_templates(tmp_path
 
         # Default payslip settings seeded
         ps = conn.execute("SELECT company_name, paper_size FROM payslip_settings WHERE id = 1").fetchone()
-        assert ps is not None and ps["company_name"] == "Reliance Poly Pack" and ps["paper_size"] == "A4"
+        assert ps is not None and ps["company_name"] == "" and ps["paper_size"] == "A4"
 
         # Generic configurable bank export templates seeded (Excel + CSV)
         tpls = conn.execute("SELECT template_name, file_format FROM bank_export_templates ORDER BY id").fetchall()

@@ -65,7 +65,7 @@ def test_all_12_phase6_reports_and_exports(ctx, admin_session, make_user_session
         assert rep.report_key == key
         assert len(rep.headers) >= 5
         html_out = ctx.phase6_reports.render_printable_html(admin_session, rep)
-        assert "Reliance Poly Pack" in html_out
+        assert "Payroll Pro" in html_out
 
         xlsx = ctx.phase6_reports.export_excel(admin_session, rep, tmp_path / f"{key}.xlsx")
         assert xlsx.is_file()

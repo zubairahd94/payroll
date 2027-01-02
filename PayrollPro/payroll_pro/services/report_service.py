@@ -22,7 +22,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from payroll_pro.config import COMPANY_NAME
+from payroll_pro.company_info import get_display_company_name
 from payroll_pro.database.connection import DatabaseManager
 from payroll_pro.database.repositories_phase2 import (
     CategoryRepository,
@@ -174,7 +174,7 @@ class ReportService:
         return EmployeeReportData(
             report_key=report_key,
             title=titles[report_key],
-            subtitle=f"{COMPANY_NAME} — Phase 2 Employee Report",
+            subtitle=f"{get_display_company_name(self._db)} — Phase 2 Employee Report",
             generated_at=generated_at,
             filter_summary=" | ".join(filters) if filters else "All records",
             employees=employees,
@@ -212,7 +212,7 @@ class ReportService:
 
         # Company & Title banner
         ws.merge_cells(f"A1:{last_col}1")
-        ws["A1"] = f"{COMPANY_NAME.upper()} — {report.title.upper()}"
+        ws["A1"] = f"{get_display_company_name(self._db).upper()} — {report.title.upper()}"
         ws["A1"].font = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
         ws["A1"].fill = navy_fill
         ws["A1"].alignment = Alignment(horizontal="left", vertical="center", indent=1)
@@ -326,8 +326,8 @@ class ReportService:
             rightMargin=12 * mm,
             topMargin=14 * mm,
             bottomMargin=14 * mm,
-            title=f"{COMPANY_NAME} - {report.title}",
-            author=COMPANY_NAME,
+            title=f"{get_display_company_name(self._db)} - {report.title}",
+            author=get_display_company_name(self._db),
         )
 
         styles = getSampleStyleSheet()
@@ -365,7 +365,7 @@ class ReportService:
         )
 
         story = [
-            Paragraph(f"{html.escape(COMPANY_NAME)} — {html.escape(report.title)}", title_style),
+            Paragraph(f"{html.escape(get_display_company_name(self._db))} — {html.escape(report.title)}", title_style),
             Paragraph(
                 f"Generated: {html.escape(report.generated_at)} &nbsp;|&nbsp; "
                 f"Filter: {html.escape(report.filter_summary)} &nbsp;|&nbsp; "
@@ -447,7 +447,7 @@ class ReportService:
             canvas.saveState()
             canvas.setFont("Helvetica", 7.5)
             canvas.setFillColor(colors.HexColor("#64748B"))
-            canvas.drawString(12 * mm, 8 * mm, f"{COMPANY_NAME} — Payroll Pro (Confidential)")
+            canvas.drawString(12 * mm, 8 * mm, f"{get_display_company_name(self._db)} — Payroll Pro (Confidential)")
             canvas.drawRightString(
                 landscape(A4)[0] - 12 * mm, 8 * mm, f"Page {doc_obj.page}"
             )
@@ -517,7 +517,7 @@ class ReportService:
         </style>
         </head>
         <body>
-            <h1>{html.escape(COMPANY_NAME)} — {html.escape(report.title)}</h1>
+            <h1>{html.escape(get_display_company_name(self._db))} — {html.escape(report.title)}</h1>
             <div class="meta">
                 Generated: {html.escape(report.generated_at)} &nbsp;|&nbsp;
                 Filter: {html.escape(report.filter_summary)} &nbsp;|&nbsp;

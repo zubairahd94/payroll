@@ -53,8 +53,8 @@ def test_data_entry_and_viewer_permissions(ctx: AppContext, make_user_session) -
     viewer = make_user_session("viewer1", RoleCode.VIEWER, "Read Only Viewer")
 
     # Both can view dashboard
-    assert ctx.dashboard.get_summary(entry).company_name == "Reliance Poly Pack"
-    assert ctx.dashboard.get_summary(viewer).company_name == "Reliance Poly Pack"
+    assert ctx.dashboard.get_summary(entry).company_name == ""
+    assert ctx.dashboard.get_summary(viewer).company_name == ""
 
     # Viewer can view roles matrix, Data Entry cannot
     assert len(ctx.users.list_roles(viewer)) == 4

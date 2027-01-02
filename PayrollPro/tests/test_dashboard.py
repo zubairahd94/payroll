@@ -29,7 +29,7 @@ def test_dashboard_summary_reflects_live_data(ctx: AppContext, admin_session, ro
     ctx.backups.create_backup(admin_session)
 
     summary = ctx.dashboard.get_summary(admin_session)
-    assert summary.company_name == "Reliance Poly Pack"
+    assert summary.company_name == ""
     assert summary.max_employees == 500
     assert summary.total_users == 3
     assert summary.active_users == 2
