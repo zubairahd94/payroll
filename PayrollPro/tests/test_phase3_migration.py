@@ -49,14 +49,14 @@ def test_migrate_v2_to_v3_preserves_phase2_records_and_seeds_defaults(tmp_path: 
     assert get_schema_version(db) == 2
 
     initialize_database(db)
-    assert get_schema_version(db) == 3
+    assert get_schema_version(db) == 4
 
     with db.connection() as conn:
         tables = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         assert PHASE3_TABLES.issubset(tables)
 
-        # Excluded future-phase tables must NOT exist
-        for forbidden in ("attendance", "overtime", "leave_requests", "payroll_runs", "payslips"):
+        # Excluded Phase 5+ tables must NOT exist
+        for forbidden in ("payroll_runs", "payslips", "salary_disbursements"):
             assert forbidden not in tables
 
         # Existing employee preserved

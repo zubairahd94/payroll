@@ -49,9 +49,9 @@ def test_migrate_v1_database_preserves_existing_records(tmp_path: Path) -> None:
 
     assert get_schema_version(db) == 1
 
-    # Run migrations (v1 -> v2 -> v3)
+    # Run migrations (v1 -> v2 -> v3 -> v4)
     initialize_database(db)
-    assert get_schema_version(db) == 3
+    assert get_schema_version(db) == 4
 
     with db.connection() as conn:
         tables = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
@@ -76,7 +76,7 @@ def test_migrate_v1_database_preserves_existing_records(tmp_path: Path) -> None:
             assert forbidden not in emp_cols
 
         phase_setting = conn.execute("SELECT value FROM app_settings WHERE key = 'app_phase'").fetchone()[0]
-        assert phase_setting == "3"
+        assert phase_setting == "4"
 
     # Re-running migration stays idempotent (no duplicates)
     initialize_database(db)
@@ -99,7 +99,7 @@ def test_restore_v1_backup_auto_migrates_to_v2(ctx, admin_session, tmp_path: Pat
         _seed_default_settings(conn, "2027-01-01")
 
     ctx.backups.restore_backup(admin_session, v1_file)
-    assert get_schema_version(ctx.db) == 3
+    assert get_schema_version(ctx.db) == 4
     assert ctx.db.check_integrity() == (True, "ok")
     with ctx.db.connection() as conn:
         cats = {str(r[0]) for r in conn.execute("SELECT name FROM employee_categories").fetchall()}

@@ -65,7 +65,7 @@ class DashboardPage(QWidget):
         # Header
         header = PageHeader(
             "Dashboard Overview",
-            "Live summary across Phase 1–3: employees, masters, salaries, advances, users, and database health.",
+            "Live summary across Phase 1–4: employees, compensation, attendance, overtime, users, and database health.",
         )
         self._refresh_btn = QPushButton("Refresh")
         self._refresh_btn.setIcon(render_icon("refresh", theme.TEXT_SECONDARY, 15))
@@ -89,6 +89,52 @@ class DashboardPage(QWidget):
         kpi_grid.addWidget(self._card_advances, 0, 2)
         kpi_grid.addWidget(self._card_users, 0, 3)
         self._root.addLayout(kpi_grid)
+
+        # Today's Attendance Summary Strip (Phase 4)
+        att_card = make_card()
+        att_layout = QVBoxLayout(att_card)
+        att_layout.setContentsMargins(20, 14, 20, 14)
+        att_layout.setSpacing(10)
+        att_hdr = QHBoxLayout()
+        att_title = QLabel("Today's Attendance Summary")
+        att_title.setObjectName("CardTitle")
+        att_hdr.addWidget(att_title)
+        att_hdr.addStretch()
+        self._open_att_btn = QPushButton("Open Attendance →")
+        self._open_att_btn.setProperty("variant", "ghost")
+        self._open_att_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._open_att_btn.clicked.connect(lambda: self._navigate("attendance_daily"))
+        att_hdr.addWidget(self._open_att_btn)
+        att_layout.addLayout(att_hdr)
+
+        att_grid = QHBoxLayout()
+        att_grid.setSpacing(8)
+        self._att_tiles: dict[str, QLabel] = {}
+        att_specs = [
+            ("active", "Active Employees", theme.PRIMARY_SOFT, theme.PRIMARY_BORDER, theme.PRIMARY_PRESSED),
+            ("present", "Present Today", theme.SUCCESS_BG, theme.SUCCESS_BORDER, theme.SUCCESS_TEXT),
+            ("absent", "Absent Today", theme.DANGER_BG, theme.DANGER_BORDER, theme.DANGER_TEXT),
+            ("leave", "On Leave", theme.WARNING_BG, theme.WARNING_BORDER, theme.WARNING_TEXT),
+            ("wo", "Weekly Off", theme.BG_SUBTLE, theme.BORDER, theme.TEXT_SECONDARY),
+            ("holiday", "Holiday", theme.BG_SUBTLE, theme.BORDER, theme.TEXT_SECONDARY),
+            ("pending_ot", "Pending OT", theme.PRIMARY_SOFT, theme.PRIMARY_BORDER, theme.PRIMARY_PRESSED),
+        ]
+        for key, label, bg, brd, fg in att_specs:
+            tile = QFrame()
+            tile.setStyleSheet(f"background: {bg}; border: 1px solid {brd}; border-radius: 7px;")
+            tl = QVBoxLayout(tile)
+            tl.setContentsMargins(10, 8, 10, 8)
+            tl.setSpacing(2)
+            v = QLabel("0")
+            v.setStyleSheet(f"font-size: 18px; font-weight: 700; color: {fg}; border: none; background: transparent;")
+            k = QLabel(label)
+            k.setStyleSheet(f"font-size: 10.5px; font-weight: 600; color: {theme.TEXT_SECONDARY}; border: none; background: transparent;")
+            tl.addWidget(v)
+            tl.addWidget(k)
+            att_grid.addWidget(tile, 1)
+            self._att_tiles[key] = v
+        att_layout.addLayout(att_grid)
+        self._root.addWidget(att_card)
 
         # Middle split: Company & System Info + Quick Actions
         mid_row = QHBoxLayout()
@@ -226,8 +272,8 @@ class DashboardPage(QWidget):
         phases = [
             ("P1", "Foundation & Security", "COMPLETE"),
             ("P2", "Masters & Employees", "COMPLETE"),
-            ("P3", "Salary & Advances", "ACTIVE"),
-            ("P4", "Attendance & OT", "PLANNED"),
+            ("P3", "Salary & Advances", "COMPLETE"),
+            ("P4", "Attendance & OT", "ACTIVE"),
             ("P5", "Monthly Payroll", "PLANNED"),
             ("P6", "Payslips & Reports", "PLANNED"),
             ("P7", "Testing & EXE", "PLANNED"),
@@ -288,6 +334,15 @@ class DashboardPage(QWidget):
             str(summary.total_users),
             f"{summary.active_users} active  •  {summary.active_admins} admin(s)  •  {summary.locked_users} locked",
         )
+
+        self._att_tiles["active"].setText(str(summary.active_employees))
+        self._att_tiles["present"].setText(str(summary.present_today))
+        self._att_tiles["absent"].setText(str(summary.absent_today))
+        self._att_tiles["leave"].setText(str(summary.on_leave_today))
+        self._att_tiles["wo"].setText(str(summary.weekly_off_today))
+        self._att_tiles["holiday"].setText(str(summary.holiday_today))
+        self._att_tiles["pending_ot"].setText(str(summary.pending_overtime))
+        self._open_att_btn.setVisible(session.has_permission(Permission.ATTENDANCE_VIEW))
 
         self._sys_values["company"].setText(summary.company_name)
         self._sys_values["period"].setText(f"Calendar Month ({summary.salary_period_label})")

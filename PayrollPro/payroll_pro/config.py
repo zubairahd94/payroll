@@ -7,8 +7,8 @@ from pathlib import Path
 
 APP_NAME = "Payroll Pro"
 APP_SUBTITLE = "Desktop Payroll Management"
-APP_VERSION = "3.0.0 (Phase 3)"
-CURRENT_PHASE = 3
+APP_VERSION = "4.0.0 (Phase 4)"
+CURRENT_PHASE = 4
 
 COMPANY_NAME = "Reliance Poly Pack"
 DEPLOYMENT_MODE = "Single Computer"
@@ -19,6 +19,10 @@ SALARY_CODE_PREFIX = "SAL-"
 REVISION_CODE_PREFIX = "REV-"
 ADVANCE_CODE_PREFIX = "ADV-"
 RECOVERY_CODE_PREFIX = "RCV-"
+SHIFT_CODE_PREFIX = "SHF-"
+OT_CODE_PREFIX = "OT-"
+LEAVE_CODE_PREFIX = "LV-"
+IMPORT_CODE_PREFIX = "IMP-"
 
 DB_FILENAME = "payroll_pro.db"
 

@@ -29,19 +29,26 @@ from payroll_pro.ui import theme
 from payroll_pro.ui.icons import render_icon
 from payroll_pro.ui.pages.advance_recovery_page import AdvanceRecoveryPage
 from payroll_pro.ui.pages.advances_page import AdvancesPage
+from payroll_pro.ui.pages.attendance_page import AttendancePage
+from payroll_pro.ui.pages.attendance_settings_page import AttendanceSettingsPage
 from payroll_pro.ui.pages.audit_logs_page import AuditLogsPage
 from payroll_pro.ui.pages.backup_page import BackupPage
+from payroll_pro.ui.pages.biometric_import_page import BiometricImportPage
 from payroll_pro.ui.pages.change_password_page import ChangePasswordPage
 from payroll_pro.ui.pages.dashboard_page import DashboardPage
 from payroll_pro.ui.pages.employee_reports_page import EmployeeReportsPage
 from payroll_pro.ui.pages.employees_page import EmployeesPage
 from payroll_pro.ui.pages.financial_ledger_page import FinancialLedgerPage
+from payroll_pro.ui.pages.holidays_leaves_page import HolidaysLeavesPage
 from payroll_pro.ui.pages.masters_page import MastersPage
+from payroll_pro.ui.pages.overtime_page import OvertimePage
 from payroll_pro.ui.pages.phase3_reports_page import Phase3ReportsPage
+from payroll_pro.ui.pages.phase4_reports_page import Phase4ReportsPage
 from payroll_pro.ui.pages.placeholder_page import PlaceholderPage
 from payroll_pro.ui.pages.roles_page import RolesPage
 from payroll_pro.ui.pages.salary_revision_page import SalaryRevisionPage
 from payroll_pro.ui.pages.salary_structure_page import SalaryStructurePage
+from payroll_pro.ui.pages.shifts_page import ShiftsPage
 from payroll_pro.ui.pages.users_page import UsersPage
 from payroll_pro.ui.widgets import make_badge
 
@@ -85,14 +92,21 @@ class MainWindow(QMainWindow):
             NavItem("advance_recovery", "Advance Recovery", "Compensation  /  Advance Recovery", "clock", "COMPENSATION & ADVANCES", Permission.ADVANCES_VIEW),
             NavItem("financial_ledger", "Employee Financial Ledger", "Compensation  /  Financial Ledger", "audit", "COMPENSATION & ADVANCES", Permission.SALARY_VIEW),
             NavItem("phase3_reports", "Salary & Advance Reports", "Compensation  /  Reports & Exports", "file_text", "COMPENSATION & ADVANCES", Permission.SALARY_VIEW),
+            # Phase 4 active modules
+            NavItem("attendance_daily", "Daily Attendance", "Attendance  /  Daily Attendance", "clock", "ATTENDANCE & OVERTIME", Permission.ATTENDANCE_VIEW),
+            NavItem("shifts", "Shift Master", "Attendance  /  Shift Master", "clock", "ATTENDANCE & OVERTIME", Permission.ATTENDANCE_VIEW),
+            NavItem("biometric_import", "Biometric Import", "Attendance  /  Biometric Import", "database", "ATTENDANCE & OVERTIME", Permission.ATTENDANCE_VIEW),
+            NavItem("overtime", "Overtime Management", "Attendance  /  Overtime", "calculator", "ATTENDANCE & OVERTIME", Permission.ATTENDANCE_VIEW),
+            NavItem("holidays_leaves", "Holidays & Leaves", "Attendance  /  Holidays & Leaves", "clock", "ATTENDANCE & OVERTIME", Permission.ATTENDANCE_VIEW),
+            NavItem("attendance_settings", "Attendance Settings", "Attendance  /  Settings", "shield", "ATTENDANCE & OVERTIME", Permission.ATTENDANCE_VIEW),
+            NavItem("phase4_reports", "Attendance & OT Reports", "Attendance  /  Reports & Exports", "file_text", "ATTENDANCE & OVERTIME", Permission.ATTENDANCE_VIEW),
             # Administration
             NavItem("users", "User Management", "Administration  /  Users", "users", "ADMINISTRATION", Permission.USERS_VIEW, shortcut="Alt+2"),
             NavItem("roles", "Roles & Permissions", "Administration  /  Roles", "shield", "ADMINISTRATION", Permission.ROLES_VIEW, shortcut="Alt+3"),
             NavItem("audit", "Audit Logs", "Administration  /  Audit Logs", "audit", "ADMINISTRATION", Permission.AUDIT_VIEW, shortcut="Alt+4"),
             NavItem("backup", "Backup & Restore", "Administration  /  Backup", "database", "ADMINISTRATION", Permission.BACKUP_CREATE, shortcut="Alt+5"),
             NavItem("password", "Change Password", "Administration  /  Password", "key", "ADMINISTRATION", Permission.PASSWORD_CHANGE_OWN, shortcut="Alt+6"),
-            # Upcoming Phase 4-6 placeholders
-            NavItem("attendance", "Attendance & OT", "Upcoming  /  Phase 4", "clock", "UPCOMING MODULES", phase_tag="P4"),
+            # Upcoming Phase 5-6 placeholders
             NavItem("payroll", "Monthly Payroll", "Upcoming  /  Phase 5", "calculator", "UPCOMING MODULES", phase_tag="P5"),
             NavItem("reports", "Payslips & Reports", "Upcoming  /  Phase 6", "file_text", "UPCOMING MODULES", phase_tag="P6"),
         ]
@@ -284,17 +298,13 @@ class MainWindow(QMainWindow):
         self._pages["advance_recovery"] = AdvanceRecoveryPage(self._ctx)
         self._pages["financial_ledger"] = FinancialLedgerPage(self._ctx)
         self._pages["phase3_reports"] = Phase3ReportsPage(self._ctx)
-        self._pages["attendance"] = PlaceholderPage(
-            "Attendance & Overtime",
-            "Phase 4",
-            "clock",
-            "Monthly calendar-month attendance entry and overtime tracking for up to 500 employees.",
-            [
-                "Present days, paid/unpaid leave, holidays, and weekly offs",
-                "Overtime hours and shift tracking",
-                "Fast keyboard-friendly bulk entry grid",
-            ],
-        )
+        self._pages["attendance_daily"] = AttendancePage(self._ctx)
+        self._pages["shifts"] = ShiftsPage(self._ctx)
+        self._pages["biometric_import"] = BiometricImportPage(self._ctx)
+        self._pages["overtime"] = OvertimePage(self._ctx)
+        self._pages["holidays_leaves"] = HolidaysLeavesPage(self._ctx)
+        self._pages["attendance_settings"] = AttendanceSettingsPage(self._ctx)
+        self._pages["phase4_reports"] = Phase4ReportsPage(self._ctx)
         self._pages["payroll"] = PlaceholderPage(
             "Monthly Salary Preparation & Statutory",
             "Phase 5",

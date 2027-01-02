@@ -6,15 +6,18 @@ from payroll_pro.config import AppPaths
 from payroll_pro.database.connection import DatabaseManager
 from payroll_pro.database.schema import initialize_database
 from payroll_pro.services.advance_service import AdvanceService
+from payroll_pro.services.attendance_service import AttendanceService
 from payroll_pro.services.audit_service import AuditService
 from payroll_pro.services.auth_service import AuthService
 from payroll_pro.services.backup_service import BackupService
+from payroll_pro.services.biometric_import_service import BiometricImportService
 from payroll_pro.services.dashboard_service import DashboardService
 from payroll_pro.services.employee_service import EmployeeService
 from payroll_pro.services.ledger_service import LedgerService
 from payroll_pro.services.master_service import MasterService
 from payroll_pro.services.report_service import ReportService
 from payroll_pro.services.report_service_phase3 import Phase3ReportService
+from payroll_pro.services.report_service_phase4 import Phase4ReportService
 from payroll_pro.services.salary_service import SalaryService
 from payroll_pro.services.user_service import UserService
 
@@ -39,4 +42,7 @@ class AppContext:
         self.advances = AdvanceService(self.db, self.audit)
         self.ledger = LedgerService(self.db)
         self.phase3_reports = Phase3ReportService(self.db, self.audit)
+        self.attendance = AttendanceService(self.db, self.audit)
+        self.biometric_import = BiometricImportService(self.db, self.audit)
+        self.phase4_reports = Phase4ReportService(self.db, self.audit)
         self.dashboard = DashboardService(self.db, self.paths.backup_dir)

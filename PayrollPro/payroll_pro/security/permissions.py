@@ -35,6 +35,8 @@ class Permission:
     ADVANCES_MANAGE = "advances.manage"
     ATTENDANCE_VIEW = "attendance.view"
     ATTENDANCE_MANAGE = "attendance.manage"
+    ATTENDANCE_SETTINGS_MANAGE = "attendance.settings"
+    OVERTIME_APPROVE = "overtime.approve"
     PAYROLL_VIEW = "payroll.view"
     PAYROLL_PREPARE = "payroll.prepare"
     PAYROLL_FINALIZE = "payroll.finalize"
@@ -62,9 +64,12 @@ PERMISSION_DEFINITIONS: tuple[PermissionDef, ...] = (
     PermissionDef(Permission.SALARY_MANAGE, "Manage Salary & Revisions", "Phase 3: Compensation", "Configure components, statutory rules, salary structures, and revisions.", 3),
     PermissionDef(Permission.ADVANCES_VIEW, "View Advances", "Phase 3: Compensation", "View employee salary advances and recoveries.", 3),
     PermissionDef(Permission.ADVANCES_MANAGE, "Manage Advances & Recoveries", "Phase 3: Compensation", "Request, approve, pay, and recover employee advances.", 3),
+    # Phase 4
+    PermissionDef(Permission.ATTENDANCE_VIEW, "View Attendance & OT", "Phase 4: Attendance", "View shifts, attendance, holidays, leaves, overtime, and reports.", 4),
+    PermissionDef(Permission.ATTENDANCE_MANAGE, "Enter Attendance & OT", "Phase 4: Attendance", "Record attendance, import biometric logs, and submit overtime/leaves.", 4),
+    PermissionDef(Permission.ATTENDANCE_SETTINGS_MANAGE, "Configure Attendance Settings", "Phase 4: Attendance", "Configure working days, weekly offs, hours, grace period, and OT rates.", 4),
+    PermissionDef(Permission.OVERTIME_APPROVE, "Approve Attendance, OT & Leaves", "Phase 4: Attendance", "Manage shifts/holidays and approve attendance, overtime, and leaves.", 4),
     # Planned future phases
-    PermissionDef(Permission.ATTENDANCE_VIEW, "View Attendance & OT", "Phase 4: Attendance", "View monthly attendance and overtime entries.", 4),
-    PermissionDef(Permission.ATTENDANCE_MANAGE, "Enter Attendance & OT", "Phase 4: Attendance", "Record monthly attendance and overtime.", 4),
     PermissionDef(Permission.PAYROLL_VIEW, "View Payroll", "Phase 5: Payroll", "View monthly payroll registers.", 5),
     PermissionDef(Permission.PAYROLL_PREPARE, "Prepare Monthly Payroll", "Phase 5: Payroll", "Calculate monthly salary and statutory deductions.", 5),
     PermissionDef(Permission.PAYROLL_FINALIZE, "Finalize Cash/Bank Payroll", "Phase 6: Finalisation", "Lock monthly payroll and finalize payouts.", 6),
@@ -78,22 +83,22 @@ ROLE_DEFINITIONS: tuple[tuple[str, str, str], ...] = (
     (
         RoleCode.ADMIN,
         "Administrator",
-        "Full system access including user management, audit logs, and database restore.",
+        "Full system access including settings, user management, approvals, audit logs, and restore.",
     ),
     (
         RoleCode.PAYROLL_MANAGER,
         "Payroll Manager",
-        "Manages employees, compensation, advances, reports, audit review, and manual backups.",
+        "Manages employees, compensation, advances, shifts, attendance approvals, reports, and backups.",
     ),
     (
         RoleCode.DATA_ENTRY,
         "Data Entry",
-        "Operational data entry access for attendance, overtime, and viewing employee/advance info.",
+        "Operational data entry access for attendance, imports, overtime/leave requests, and views.",
     ),
     (
         RoleCode.VIEWER,
         "Viewer",
-        "Read-only access to dashboard, permissions matrix, employees, salary views, and reports.",
+        "Read-only access to dashboard, permissions matrix, employees, salary, attendance, and reports.",
     ),
 )
 
@@ -117,9 +122,11 @@ ROLE_PERMISSION_MATRIX: dict[str, frozenset[str]] = {
             Permission.SALARY_MANAGE,
             Permission.ADVANCES_VIEW,
             Permission.ADVANCES_MANAGE,
-            # Future phases
+            # Phase 4
             Permission.ATTENDANCE_VIEW,
             Permission.ATTENDANCE_MANAGE,
+            Permission.OVERTIME_APPROVE,
+            # Future phases
             Permission.PAYROLL_VIEW,
             Permission.PAYROLL_PREPARE,
             Permission.REPORTS_VIEW,
@@ -132,10 +139,9 @@ ROLE_PERMISSION_MATRIX: dict[str, frozenset[str]] = {
             Permission.DASHBOARD_VIEW,
             Permission.PASSWORD_CHANGE_OWN,
             Permission.SETTINGS_VIEW,
-            # Phase 2 & 3
+            # Phase 2, 3 & 4
             Permission.EMPLOYEES_VIEW,
             Permission.ADVANCES_VIEW,
-            # Future phases
             Permission.ATTENDANCE_VIEW,
             Permission.ATTENDANCE_MANAGE,
         }
@@ -147,11 +153,11 @@ ROLE_PERMISSION_MATRIX: dict[str, frozenset[str]] = {
             Permission.PASSWORD_CHANGE_OWN,
             Permission.SETTINGS_VIEW,
             Permission.ROLES_VIEW,
-            # Phase 2 & 3 (read-only)
+            # Phase 2, 3 & 4 (read-only)
             Permission.EMPLOYEES_VIEW,
             Permission.SALARY_VIEW,
-            # Future phases (read-only)
             Permission.ATTENDANCE_VIEW,
+            # Future phases (read-only)
             Permission.PAYROLL_VIEW,
             Permission.REPORTS_VIEW,
         }

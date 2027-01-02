@@ -2,7 +2,7 @@
 
 Desktop payroll management application built with **Python 3.12**, **PySide6**, **SQLite (`sqlite3`)**, **OpenPyXL**, and **ReportLab**.
 
-> **Current Status:** **Phase 1, Phase 2 & Phase 3 Complete** (Foundation & Security, Master & Employee Management, Salary Structure, Configurable Statutory Rules, Salary Revisions, Employee Advances, Advance Recovery, Financial Ledger, and 14 Exportable Reports). Phases 4–7 are intentionally not yet implemented.
+> **Current Status:** **Phase 1, Phase 2, Phase 3 & Phase 4 Complete** (Foundation & Security, Master & Employee Management, Salary Structure/Revisions/Advances/Ledger, Attendance, Shifts, Holidays, Leaves, Biometric CSV/Excel Import, Overtime, and 26 Exportable Reports). Phases 5–7 are intentionally not yet implemented.
 
 ---
 
@@ -14,9 +14,9 @@ Desktop payroll management application built with **Python 3.12**, **PySide6**, 
 | Deployment | Single computer, single company |
 | Employee Capacity | Tested with 500+ employees |
 | Salary Period | Calendar month |
-| Database | SQLite 3 (`data/payroll_pro.db`, schema v3, WAL mode, foreign keys ON) |
+| Database | SQLite 3 (`data/payroll_pro.db`, schema v4, WAL mode, foreign keys ON) |
 | Monetary Storage | Exact integer paise (`INTEGER`) with `Decimal` `ROUND_HALF_UP` math |
-| Sequence Codes | `RPP-XXXX`, `SAL-XXXX`, `REV-XXXX`, `ADV-XXXX`, `RCV-XXXX` |
+| Sequence Codes | `RPP-XXXX`, `SAL-XXXX`, `REV-XXXX`, `ADV-XXXX`, `RCV-XXXX`, `SHF-XXXX`, `OT-XXXX`, `LV-XXXX`, `IMP-XXXX` |
 | Default Backup Folder | `backups/` |
 | Password Hashing | Python stdlib `hashlib.scrypt` with random 16-byte salt |
 
@@ -61,6 +61,18 @@ Desktop payroll management application built with **Python 3.12**, **PySide6**, 
   - Salary: Employee-wise Salary Structure, Department-wise Salary Summary, Salary Revision Report, Increment Report.
   - Advance: Employee-wise Advance Statement, Outstanding Advance Report, Advance Payment Report, Advance Recovery Report, Pending Approval Report.
 - **Strictly excluded from Phase 3:** Attendance, overtime, leave management, monthly payroll processing, payslip generation, and salary disbursement processing (Phases 4–6).
+
+### Phase 4: Attendance, Shift & Overtime Management
+- **Attendance Settings**: Administrator-configured working days, weekly off days, full/half-day working minutes, grace period, duplicate punch window, overtime eligibility, minimum OT minutes, and Normal Day / Weekly Off / Holiday OT rates. **No hardcoded company working hours or statutory/OT rates** (all default to `0` / disabled).
+- **Shift Master (`SHF-XXXX`)**: Create/edit/activate/deactivate regular and **overnight shifts**; assign shifts individually or by department/bulk with preserved history.
+- **Daily Attendance Entry**: Individual, bulk, and department-wise entry with duplicate prevention per `(employee, date, shift)`, statuses (`Present`, `Absent`, `Half Day`, `Weekly Off`, `Holiday`, `Leave`, `Work From Home`), manual corrections with immutable `attendance_history` diffs, and approval workflow.
+- **Biometric Attendance Import (`IMP-XXXX`)**: CSV and Excel (`.xlsx`) log import with flexible column mapping, duplicate punch filtering, missing-punch detection, preview table, exportable error report (`.xlsx`/`.csv`), and atomic commit. Includes an abstract `BiometricSourceAdapter` interface ready for future verified hardware integration — **direct eSSL LAN communication is NOT implemented** in Phase 4.
+- **Attendance Processing Engine**: First In, Last Out, Gross/Break/Net hours, Late Arrival, Early Departure, Shortage, Extra Hours, overnight shift wrap, holiday & weekly off handling.
+- **Overtime Management (`OT-XXXX`)**: Normal Day, Weekly Off, and Holiday overtime with configurable rates and lifecycle (`Pending`, `Approved`, `Rejected`, `Paid`). **Only `Approved` OT is eligible for Phase 5 payroll.**
+- **Holiday Master & Basic Leave Register (`LV-XXXX`)**: Holidays (`Public`, `Company`, `Festival`, `Optional`) and basic leaves (`Casual Leave`, `Sick Leave`, `Earned Leave`, `Loss of Pay`, `Other Leave`) with approval workflow (no accrual/balance engine in Phase 4).
+- **12 Attendance Reports** (date range, department, and employee filters; Excel `.xlsx`, PDF `.pdf`, and Print): Daily Attendance, Monthly Attendance, Employee Attendance Register, Department-wise Attendance, Present / Absent, Late Arrival, Early Departure, Missing Punch, Overtime, Holiday Attendance, Weekly Off Attendance, and Leave Register.
+- **Dashboard Summary**: Live Today's Attendance Summary strip (Active Employees, Present Today, Absent Today, On Leave, Weekly Off, Holiday, Pending OT).
+- **Strictly excluded from Phase 4:** Monthly payroll processing, attendance-based salary calculation, payslips, salary disbursement, statutory payroll deduction processing, and unverified direct eSSL LAN API integration.
 
 ---
 
@@ -109,7 +121,7 @@ pytest -v
 
 ### Test Environment Note
 
-- Automated tests (**57 passed**) and offscreen PySide6 UI screenshot checks were executed on **Linux (Python 3.12.16, PySide6 6.12.1, OpenPyXL 3.1.5, ReportLab 5.2.0, pytest 9.2.0, SQLite 3.45.1)**.
+- Automated tests (**70 passed**) and offscreen PySide6 UI screenshot checks were executed on **Linux (Python 3.12.16, PySide6 6.12.1, OpenPyXL 3.1.5, ReportLab 5.2.0, pytest 9.2.0, SQLite 3.45.1)**.
 - **Testing has not yet been performed on Windows.** Please validate launch, fonts, dialogs, printing, Excel/PDF exports, and backup/restore paths on the target Windows workstation.
 
 ---
@@ -145,7 +157,6 @@ Both `data/` and `backups/` are excluded from Git via `.gitignore`.
 
 ## Planned Future Phases
 
-- **Phase 4**: Attendance & overtime
 - **Phase 5**: Monthly salary preparation & statutory calculations
 - **Phase 6**: Payslips (ReportLab PDF), Excel registers & cash/bank finalisation
 - **Phase 7**: Full Windows testing & PyInstaller EXE packaging

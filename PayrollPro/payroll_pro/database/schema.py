@@ -20,7 +20,7 @@ from payroll_pro.security.permissions import (
 )
 from payroll_pro.time_utils import utc_now_iso
 
-LATEST_SCHEMA_VERSION = 3
+LATEST_SCHEMA_VERSION = 4
 
 REQUIRED_TABLES: frozenset[str] = frozenset(
     {
@@ -56,6 +56,21 @@ PHASE3_TABLES: frozenset[str] = frozenset(
         "employee_advances",
         "advance_recoveries",
         "advance_recovery_allocations",
+    }
+)
+
+PHASE4_TABLES: frozenset[str] = frozenset(
+    {
+        "attendance_settings",
+        "shifts",
+        "employee_shift_assignments",
+        "holidays",
+        "attendance_records",
+        "attendance_history",
+        "attendance_import_batches",
+        "attendance_punches",
+        "overtime_records",
+        "leave_records",
     }
 )
 
@@ -600,10 +615,10 @@ def _apply_migrations(db: DatabaseManager, now: str) -> None:
             conn.execute(
                 """
                 INSERT INTO app_settings (key, value, updated_at, updated_by)
-                VALUES ('app_phase', ?, ?, NULL)
+                VALUES ('app_phase', '3', ?, NULL)
                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
                 """,
-                (str(CURRENT_PHASE), now),
+                (now,),
             )
             conn.execute(
                 """
@@ -616,6 +631,272 @@ def _apply_migrations(db: DatabaseManager, now: str) -> None:
                     now,
                 ),
             )
+
+    if current_version < 4:
+        with db.connection() as conn:
+            conn.executescript(_MIGRATION_V4_SQL)
+        with db.transaction() as conn:
+            _seed_phase4_defaults(conn, now)
+            conn.execute(
+                """
+                INSERT INTO app_settings (key, value, updated_at, updated_by)
+                VALUES ('app_phase', ?, ?, NULL)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+                """,
+                (str(CURRENT_PHASE), now),
+            )
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO schema_migrations (version, description, applied_at)
+                VALUES (?, ?, ?)
+                """,
+                (
+                    4,
+                    "Phase 4 attendance, shifts & overtime: attendance_settings, shifts, employee_shift_assignments, holidays, attendance_records, attendance_history, attendance_import_batches, attendance_punches, overtime_records, leave_records",
+                    now,
+                ),
+            )
+
+
+_MIGRATION_V4_SQL = """
+CREATE TABLE IF NOT EXISTS attendance_settings (
+    id                              INTEGER PRIMARY KEY CHECK (id = 1),
+    working_days_json               TEXT NOT NULL DEFAULT '["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"]',
+    weekly_off_days_json            TEXT NOT NULL DEFAULT '["Sunday"]',
+    full_day_minutes                INTEGER NOT NULL DEFAULT 0 CHECK (full_day_minutes >= 0),
+    half_day_minutes                INTEGER NOT NULL DEFAULT 0 CHECK (half_day_minutes >= 0),
+    grace_period_minutes            INTEGER NOT NULL DEFAULT 0 CHECK (grace_period_minutes >= 0),
+    duplicate_punch_window_seconds  INTEGER NOT NULL DEFAULT 60 CHECK (duplicate_punch_window_seconds >= 0),
+    ot_enabled                      INTEGER NOT NULL DEFAULT 0 CHECK (ot_enabled IN (0, 1)),
+    ot_min_minutes                  INTEGER NOT NULL DEFAULT 0 CHECK (ot_min_minutes >= 0),
+    ot_rate_normal_paise            INTEGER NOT NULL DEFAULT 0 CHECK (ot_rate_normal_paise >= 0),
+    ot_rate_weekly_off_paise        INTEGER NOT NULL DEFAULT 0 CHECK (ot_rate_weekly_off_paise >= 0),
+    ot_rate_holiday_paise           INTEGER NOT NULL DEFAULT 0 CHECK (ot_rate_holiday_paise >= 0),
+    updated_by                      INTEGER,
+    updated_at                      TEXT NOT NULL,
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS shifts (
+    id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+    shift_code             TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    name                   TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    start_time             TEXT NOT NULL,
+    end_time               TEXT NOT NULL,
+    break_minutes          INTEGER NOT NULL DEFAULT 0 CHECK (break_minutes >= 0),
+    total_working_minutes  INTEGER NOT NULL CHECK (total_working_minutes > 0),
+    grace_period_minutes   INTEGER NOT NULL DEFAULT 0 CHECK (grace_period_minutes >= 0),
+    is_overnight           INTEGER NOT NULL DEFAULT 0 CHECK (is_overnight IN (0, 1)),
+    is_active              INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_by             INTEGER,
+    created_at             TEXT NOT NULL,
+    updated_at             TEXT NOT NULL,
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS employee_shift_assignments (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id     INTEGER NOT NULL,
+    shift_id        INTEGER NOT NULL,
+    effective_from  TEXT NOT NULL,
+    is_current      INTEGER NOT NULL DEFAULT 1 CHECK (is_current IN (0, 1)),
+    assigned_by     INTEGER,
+    created_at      TEXT NOT NULL,
+    FOREIGN KEY (employee_id) REFERENCES employees(id),
+    FOREIGN KEY (shift_id) REFERENCES shifts(id),
+    FOREIGN KEY (assigned_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_emp_shift_current ON employee_shift_assignments(employee_id, is_current);
+
+CREATE TABLE IF NOT EXISTS holidays (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT NOT NULL,
+    holiday_date  TEXT NOT NULL,
+    holiday_type  TEXT NOT NULL CHECK (holiday_type IN ('Public', 'Company', 'Festival', 'Optional')),
+    remarks       TEXT NOT NULL DEFAULT '',
+    is_active     INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_by    INTEGER,
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL,
+    UNIQUE (holiday_date, name COLLATE NOCASE),
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_holidays_date ON holidays(holiday_date);
+
+CREATE TABLE IF NOT EXISTS attendance_records (
+    id                       INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id              INTEGER NOT NULL,
+    attendance_date          TEXT NOT NULL,
+    shift_id                 INTEGER NOT NULL,
+    in_time                  TEXT NOT NULL DEFAULT '',
+    out_time                 TEXT NOT NULL DEFAULT '',
+    break_minutes            INTEGER NOT NULL DEFAULT 0 CHECK (break_minutes >= 0),
+    gross_minutes            INTEGER NOT NULL DEFAULT 0 CHECK (gross_minutes >= 0),
+    net_minutes              INTEGER NOT NULL DEFAULT 0 CHECK (net_minutes >= 0),
+    late_minutes             INTEGER NOT NULL DEFAULT 0 CHECK (late_minutes >= 0),
+    early_departure_minutes  INTEGER NOT NULL DEFAULT 0 CHECK (early_departure_minutes >= 0),
+    shortage_minutes         INTEGER NOT NULL DEFAULT 0 CHECK (shortage_minutes >= 0),
+    extra_minutes            INTEGER NOT NULL DEFAULT 0 CHECK (extra_minutes >= 0),
+    status                   TEXT NOT NULL CHECK (status IN (
+                                 'Present', 'Absent', 'Half Day',
+                                 'Weekly Off', 'Holiday', 'Leave', 'Work From Home'
+                             )),
+    is_missing_punch         INTEGER NOT NULL DEFAULT 0 CHECK (is_missing_punch IN (0, 1)),
+    is_holiday               INTEGER NOT NULL DEFAULT 0 CHECK (is_holiday IN (0, 1)),
+    is_weekly_off            INTEGER NOT NULL DEFAULT 0 CHECK (is_weekly_off IN (0, 1)),
+    source                   TEXT NOT NULL DEFAULT 'MANUAL' CHECK (source IN ('MANUAL', 'BULK', 'IMPORT')),
+    approval_status          TEXT NOT NULL DEFAULT 'Pending' CHECK (approval_status IN ('Pending', 'Approved')),
+    approved_by              INTEGER,
+    approved_at              TEXT,
+    remarks                  TEXT NOT NULL DEFAULT '',
+    created_by               INTEGER,
+    created_at               TEXT NOT NULL,
+    updated_at               TEXT NOT NULL,
+    UNIQUE (employee_id, attendance_date, shift_id),
+    FOREIGN KEY (employee_id) REFERENCES employees(id),
+    FOREIGN KEY (shift_id) REFERENCES shifts(id),
+    FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance_records(attendance_date);
+CREATE INDEX IF NOT EXISTS idx_attendance_emp_date ON attendance_records(employee_id, attendance_date);
+CREATE INDEX IF NOT EXISTS idx_attendance_status ON attendance_records(status);
+CREATE INDEX IF NOT EXISTS idx_attendance_approval ON attendance_records(approval_status);
+
+CREATE TABLE IF NOT EXISTS attendance_history (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    attendance_id   INTEGER NOT NULL,
+    event_type      TEXT NOT NULL,
+    summary         TEXT NOT NULL,
+    changes_json    TEXT,
+    actor_user_id   INTEGER,
+    actor_username  TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    FOREIGN KEY (attendance_id) REFERENCES attendance_records(id) ON DELETE CASCADE,
+    FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_attendance_history_att ON attendance_history(attendance_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS attendance_import_batches (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_code          TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    file_name           TEXT NOT NULL,
+    file_type           TEXT NOT NULL CHECK (file_type IN ('CSV', 'EXCEL')),
+    total_rows          INTEGER NOT NULL DEFAULT 0,
+    valid_punches       INTEGER NOT NULL DEFAULT 0,
+    duplicate_punches   INTEGER NOT NULL DEFAULT 0,
+    missing_punch_days  INTEGER NOT NULL DEFAULT 0,
+    error_count         INTEGER NOT NULL DEFAULT 0,
+    errors_json         TEXT NOT NULL DEFAULT '[]',
+    imported_by         INTEGER,
+    created_at          TEXT NOT NULL,
+    FOREIGN KEY (imported_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS attendance_punches (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    import_batch_id  INTEGER,
+    employee_id      INTEGER NOT NULL,
+    emp_code         TEXT NOT NULL,
+    punch_datetime   TEXT NOT NULL,
+    punch_date       TEXT NOT NULL,
+    punch_time       TEXT NOT NULL,
+    device_id        TEXT NOT NULL DEFAULT '',
+    source           TEXT NOT NULL DEFAULT 'CSV' CHECK (source IN ('CSV', 'EXCEL', 'MANUAL')),
+    is_duplicate     INTEGER NOT NULL DEFAULT 0 CHECK (is_duplicate IN (0, 1)),
+    created_at       TEXT NOT NULL,
+    FOREIGN KEY (import_batch_id) REFERENCES attendance_import_batches(id) ON DELETE SET NULL,
+    FOREIGN KEY (employee_id) REFERENCES employees(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_punches_emp_date ON attendance_punches(employee_id, punch_date);
+CREATE INDEX IF NOT EXISTS idx_punches_datetime ON attendance_punches(punch_datetime);
+
+CREATE TABLE IF NOT EXISTS overtime_records (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    ot_code            TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    employee_id        INTEGER NOT NULL,
+    ot_date            TEXT NOT NULL,
+    ot_type            TEXT NOT NULL CHECK (ot_type IN ('Normal Day', 'Weekly Off', 'Holiday')),
+    regular_minutes    INTEGER NOT NULL DEFAULT 0 CHECK (regular_minutes >= 0),
+    ot_minutes         INTEGER NOT NULL CHECK (ot_minutes > 0),
+    rate_paise_per_hr  INTEGER NOT NULL DEFAULT 0 CHECK (rate_paise_per_hr >= 0),
+    amount_paise       INTEGER NOT NULL DEFAULT 0 CHECK (amount_paise >= 0),
+    reason             TEXT NOT NULL,
+    status             TEXT NOT NULL CHECK (status IN ('Pending', 'Approved', 'Rejected', 'Paid')),
+    remarks            TEXT NOT NULL DEFAULT '',
+    requested_by       INTEGER,
+    approved_by        INTEGER,
+    approved_at        TEXT,
+    decision_remarks   TEXT NOT NULL DEFAULT '',
+    created_at         TEXT NOT NULL,
+    updated_at         TEXT NOT NULL,
+    UNIQUE (employee_id, ot_date, ot_type),
+    FOREIGN KEY (employee_id) REFERENCES employees(id),
+    FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_overtime_date ON overtime_records(ot_date);
+CREATE INDEX IF NOT EXISTS idx_overtime_emp_status ON overtime_records(employee_id, status);
+
+CREATE TABLE IF NOT EXISTS leave_records (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    leave_code        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    employee_id       INTEGER NOT NULL,
+    leave_date        TEXT NOT NULL,
+    leave_type        TEXT NOT NULL CHECK (leave_type IN (
+                          'Casual Leave', 'Sick Leave', 'Earned Leave', 'Loss of Pay', 'Other Leave'
+                      )),
+    num_days          TEXT NOT NULL DEFAULT '1',
+    reason            TEXT NOT NULL,
+    approval_status   TEXT NOT NULL CHECK (approval_status IN ('Pending', 'Approved', 'Rejected')),
+    requested_by      INTEGER,
+    approved_by       INTEGER,
+    approved_at       TEXT,
+    decision_remarks  TEXT NOT NULL DEFAULT '',
+    created_at        TEXT NOT NULL,
+    updated_at        TEXT NOT NULL,
+    UNIQUE (employee_id, leave_date, leave_type),
+    FOREIGN KEY (employee_id) REFERENCES employees(id),
+    FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_leave_date ON leave_records(leave_date);
+CREATE INDEX IF NOT EXISTS idx_leave_emp ON leave_records(employee_id, leave_date);
+"""
+
+
+def _seed_phase4_defaults(conn: sqlite3.Connection, now: str) -> None:
+    for seq_name in ("shift", "overtime", "leave", "import_batch"):
+        conn.execute(
+            "INSERT OR IGNORE INTO id_sequences (name, last_value) VALUES (?, 0)",
+            (seq_name,),
+        )
+    # No hardcoded company working hours or OT rates: all numeric thresholds start at 0 / disabled
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO attendance_settings (
+            id, working_days_json, weekly_off_days_json,
+            full_day_minutes, half_day_minutes, grace_period_minutes,
+            duplicate_punch_window_seconds, ot_enabled, ot_min_minutes,
+            ot_rate_normal_paise, ot_rate_weekly_off_paise, ot_rate_holiday_paise,
+            updated_by, updated_at
+        ) VALUES (
+            1,
+            '["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"]',
+            '["Sunday"]',
+            0, 0, 0, 60, 0, 0, 0, 0, 0,
+            NULL, ?
+        )
+        """,
+        (now,),
+    )
 
 
 def initialize_database(db: DatabaseManager) -> None:

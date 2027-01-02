@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from payroll_pro.config import COMPANY_NAME, DEPLOYMENT_MODE, MAX_EMPLOYEES
@@ -23,6 +23,10 @@ from payroll_pro.database.repositories_phase3 import (
     SalaryRevisionRepository,
     SalaryStructureRepository,
 )
+from payroll_pro.database.repositories_phase4 import (
+    AttendanceRepository,
+    OvertimeRepository,
+)
 from payroll_pro.database.schema import get_schema_version
 from payroll_pro.models import DashboardSummary, SessionContext
 from payroll_pro.security.permissions import Permission, RoleCode, require_permission
@@ -30,7 +34,7 @@ from payroll_pro.time_utils import current_salary_period_label
 
 
 class DashboardService:
-    """Computes real Phase 1–3 dashboard KPIs and system status."""
+    """Computes real Phase 1–4 dashboard KPIs and system status."""
 
     def __init__(
         self,
@@ -46,6 +50,8 @@ class DashboardService:
         structure_repo: SalaryStructureRepository | None = None,
         revision_repo: SalaryRevisionRepository | None = None,
         advance_repo: AdvanceRepository | None = None,
+        attendance_repo: AttendanceRepository | None = None,
+        overtime_repo: OvertimeRepository | None = None,
     ) -> None:
         self._db = db
         self._backup_dir = Path(backup_dir)
@@ -59,10 +65,13 @@ class DashboardService:
         self._structures = structure_repo or SalaryStructureRepository()
         self._revisions = revision_repo or SalaryRevisionRepository()
         self._advances = advance_repo or AdvanceRepository()
+        self._attendance = attendance_repo or AttendanceRepository()
+        self._overtime = overtime_repo or OvertimeRepository()
 
     def get_summary(self, session: SessionContext | None) -> DashboardSummary:
         actor = require_permission(session, Permission.DASHBOARD_VIEW)
         today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        today_local = date.today().isoformat()
         can_view_audit = actor.has_permission(Permission.AUDIT_VIEW)
 
         with self._db.connection() as conn:
@@ -86,6 +95,9 @@ class DashboardService:
             emp_with_sal = self._structures.count_current(conn)
             pending_revs = self._revisions.count_pending(conn)
             pending_advs, outstanding_paise = self._advances.global_summary(conn)
+
+            att_today = self._attendance.today_summary(conn, today_local)
+            pending_ot = self._overtime.count_pending(conn)
 
         ok, integrity = self._db.check_integrity()
         total_backups = len(list(self._backup_dir.glob("*.db"))) if self._backup_dir.exists() else 0
@@ -126,4 +138,10 @@ class DashboardService:
             pending_revisions=pending_revs,
             pending_advances=pending_advs,
             outstanding_advance_paise=outstanding_paise,
+            present_today=att_today["present"],
+            absent_today=att_today["absent"],
+            on_leave_today=att_today["leave"],
+            weekly_off_today=att_today["weekly_off"],
+            holiday_today=att_today["holiday"],
+            pending_overtime=pending_ot,
         )

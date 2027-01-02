@@ -167,6 +167,12 @@ class DashboardSummary:
     pending_revisions: int = 0
     pending_advances: int = 0
     outstanding_advance_paise: int = 0
+    present_today: int = 0
+    absent_today: int = 0
+    on_leave_today: int = 0
+    weekly_off_today: int = 0
+    holiday_today: int = 0
+    pending_overtime: int = 0
 
 
 @dataclass(frozen=True)
@@ -455,3 +461,198 @@ class TabularReportData:
     summary_pairs: list[tuple[str, str]]
     # Optional raw values matrix for Excel numeric formatting (parallel to rows)
     excel_rows: list[list[Any]] = field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Phase 4: Attendance, Shifts, Holidays, Leaves, Biometric Import & Overtime
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AttendanceSettings:
+    working_days: tuple[str, ...]
+    weekly_off_days: tuple[str, ...]
+    full_day_minutes: int
+    half_day_minutes: int
+    grace_period_minutes: int
+    duplicate_punch_window_seconds: int
+    ot_enabled: bool
+    ot_min_minutes: int
+    ot_rate_normal_paise: int
+    ot_rate_weekly_off_paise: int
+    ot_rate_holiday_paise: int
+    updated_by: int | None
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class Shift:
+    id: int
+    shift_code: str
+    name: str
+    start_time: str
+    end_time: str
+    break_minutes: int
+    total_working_minutes: int
+    grace_period_minutes: int
+    is_overnight: bool
+    is_active: bool
+    created_by: int | None
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class ShiftAssignment:
+    id: int
+    employee_id: int
+    emp_code: str
+    employee_name: str
+    department_name: str
+    shift_id: int
+    shift_code: str
+    shift_name: str
+    effective_from: str
+    is_current: bool
+    assigned_by_name: str
+    created_at: str
+
+
+@dataclass(frozen=True)
+class Holiday:
+    id: int
+    name: str
+    holiday_date: str
+    holiday_type: str
+    remarks: str
+    is_active: bool
+    created_by: int | None
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class AttendanceRecord:
+    id: int
+    employee_id: int
+    emp_code: str
+    employee_name: str
+    department_name: str
+    attendance_date: str
+    shift_id: int
+    shift_code: str
+    shift_name: str
+    in_time: str
+    out_time: str
+    break_minutes: int
+    gross_minutes: int
+    net_minutes: int
+    late_minutes: int
+    early_departure_minutes: int
+    shortage_minutes: int
+    extra_minutes: int
+    status: str
+    is_missing_punch: bool
+    is_holiday: bool
+    is_weekly_off: bool
+    source: str
+    approval_status: str
+    approved_by_name: str
+    approved_at: str | None
+    remarks: str
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class AttendanceHistoryEntry:
+    id: int
+    attendance_id: int
+    event_type: str
+    summary: str
+    changes: dict[str, Any]
+    actor_user_id: int | None
+    actor_username: str
+    created_at: str
+
+
+@dataclass(frozen=True)
+class ImportRowIssue:
+    row_number: int
+    emp_code: str
+    raw_value: str
+    issue_type: str  # ERROR | DUPLICATE | MISSING_PUNCH
+    message: str
+
+
+@dataclass(frozen=True)
+class ImportPreview:
+    file_name: str
+    file_type: str  # CSV | EXCEL
+    total_rows: int
+    valid_punches: list[tuple[int, str, str, str]]  # (employee_id, emp_code, punch_datetime_str, device_id)
+    duplicate_count: int
+    missing_punch_days: int
+    issues: list[ImportRowIssue]
+    daily_summaries: list[dict[str, Any]]
+
+
+@dataclass(frozen=True)
+class ImportBatch:
+    id: int
+    batch_code: str
+    file_name: str
+    file_type: str
+    total_rows: int
+    valid_punches: int
+    duplicate_punches: int
+    missing_punch_days: int
+    error_count: int
+    imported_by_name: str
+    created_at: str
+
+
+@dataclass(frozen=True)
+class OvertimeRecord:
+    id: int
+    ot_code: str
+    employee_id: int
+    emp_code: str
+    employee_name: str
+    department_name: str
+    ot_date: str
+    ot_type: str  # Normal Day | Weekly Off | Holiday
+    regular_minutes: int
+    ot_minutes: int
+    rate_paise_per_hr: int
+    amount_paise: int
+    reason: str
+    status: str  # Pending | Approved | Rejected | Paid
+    remarks: str
+    requested_by_name: str
+    approved_by_name: str
+    approved_at: str | None
+    decision_remarks: str
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class LeaveRecord:
+    id: int
+    leave_code: str
+    employee_id: int
+    emp_code: str
+    employee_name: str
+    department_name: str
+    leave_date: str
+    leave_type: str
+    num_days: str
+    reason: str
+    approval_status: str  # Pending | Approved | Rejected
+    requested_by_name: str
+    approved_by_name: str
+    approved_at: str | None
+    decision_remarks: str
+    created_at: str
+    updated_at: str
