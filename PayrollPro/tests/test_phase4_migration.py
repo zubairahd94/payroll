@@ -55,14 +55,14 @@ def test_migrate_v3_to_v4_preserves_data_and_has_no_hardcoded_hours_or_rates(tmp
     assert get_schema_version(db) == 3
 
     initialize_database(db)
-    assert get_schema_version(db) == 4
+    assert get_schema_version(db) == 5
 
     with db.connection() as conn:
         tables = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         assert PHASE4_TABLES.issubset(tables)
 
-        # Excluded Phase 5+ tables must NOT exist
-        for forbidden in ("payroll_runs", "payslips", "salary_disbursements", "leave_balances"):
+        # Excluded Phase 6+ tables must NOT exist
+        for forbidden in ("payslips", "salary_disbursements", "leave_balances", "bank_transfer_files"):
             assert forbidden not in tables
 
         # Existing employee preserved
@@ -80,4 +80,4 @@ def test_migrate_v3_to_v4_preserves_data_and_has_no_hardcoded_hours_or_rates(tmp
         assert row["ot_rate_holiday_paise"] == 0
 
         phase_val = conn.execute("SELECT value FROM app_settings WHERE key = 'app_phase'").fetchone()[0]
-        assert phase_val == "4"
+        assert phase_val == "5"

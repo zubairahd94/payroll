@@ -40,6 +40,8 @@ class Permission:
     PAYROLL_VIEW = "payroll.view"
     PAYROLL_PREPARE = "payroll.prepare"
     PAYROLL_FINALIZE = "payroll.finalize"
+    PAYROLL_SETTINGS_MANAGE = "payroll.settings"
+    PAYROLL_REOPEN = "payroll.reopen"
     REPORTS_VIEW = "reports.view"
     REPORTS_EXPORT = "reports.export"
 
@@ -69,10 +71,13 @@ PERMISSION_DEFINITIONS: tuple[PermissionDef, ...] = (
     PermissionDef(Permission.ATTENDANCE_MANAGE, "Enter Attendance & OT", "Phase 4: Attendance", "Record attendance, import biometric logs, and submit overtime/leaves.", 4),
     PermissionDef(Permission.ATTENDANCE_SETTINGS_MANAGE, "Configure Attendance Settings", "Phase 4: Attendance", "Configure working days, weekly offs, hours, grace period, and OT rates.", 4),
     PermissionDef(Permission.OVERTIME_APPROVE, "Approve Attendance, OT & Leaves", "Phase 4: Attendance", "Manage shifts/holidays and approve attendance, overtime, and leaves.", 4),
+    # Phase 5
+    PermissionDef(Permission.PAYROLL_VIEW, "View Payroll", "Phase 5: Payroll", "View monthly payroll registers, validations, and reports.", 5),
+    PermissionDef(Permission.PAYROLL_PREPARE, "Prepare Monthly Payroll", "Phase 5: Payroll", "Generate, recalculate, submit, and manage recovery schedules for payroll.", 5),
+    PermissionDef(Permission.PAYROLL_FINALIZE, "Approve & Finalize Payroll", "Phase 5: Payroll", "Approve, finalize, override eligible warnings, and record payroll payments.", 5),
+    PermissionDef(Permission.PAYROLL_SETTINGS_MANAGE, "Configure Payroll & Statutory", "Phase 5: Payroll", "Configure payroll settings and employee/employer statutory deduction rules.", 5),
+    PermissionDef(Permission.PAYROLL_REOPEN, "Reopen Finalized Payroll", "Phase 5: Payroll", "Controlled reopening of finalized payroll with mandatory reason.", 5),
     # Planned future phases
-    PermissionDef(Permission.PAYROLL_VIEW, "View Payroll", "Phase 5: Payroll", "View monthly payroll registers.", 5),
-    PermissionDef(Permission.PAYROLL_PREPARE, "Prepare Monthly Payroll", "Phase 5: Payroll", "Calculate monthly salary and statutory deductions.", 5),
-    PermissionDef(Permission.PAYROLL_FINALIZE, "Finalize Cash/Bank Payroll", "Phase 6: Finalisation", "Lock monthly payroll and finalize payouts.", 6),
     PermissionDef(Permission.REPORTS_VIEW, "View Reports", "Phase 6: Reports", "View salary, advance, and statutory/register reports.", 6),
     PermissionDef(Permission.REPORTS_EXPORT, "Export Reports", "Phase 6: Reports", "Export reports to Excel or PDF.", 6),
 )
@@ -126,9 +131,11 @@ ROLE_PERMISSION_MATRIX: dict[str, frozenset[str]] = {
             Permission.ATTENDANCE_VIEW,
             Permission.ATTENDANCE_MANAGE,
             Permission.OVERTIME_APPROVE,
-            # Future phases
+            # Phase 5
             Permission.PAYROLL_VIEW,
             Permission.PAYROLL_PREPARE,
+            Permission.PAYROLL_FINALIZE,
+            # Future phases
             Permission.REPORTS_VIEW,
             Permission.REPORTS_EXPORT,
         }

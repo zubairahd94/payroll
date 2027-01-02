@@ -15,9 +15,11 @@ from payroll_pro.services.dashboard_service import DashboardService
 from payroll_pro.services.employee_service import EmployeeService
 from payroll_pro.services.ledger_service import LedgerService
 from payroll_pro.services.master_service import MasterService
+from payroll_pro.services.payroll_service import PayrollService
 from payroll_pro.services.report_service import ReportService
 from payroll_pro.services.report_service_phase3 import Phase3ReportService
 from payroll_pro.services.report_service_phase4 import Phase4ReportService
+from payroll_pro.services.report_service_phase5 import Phase5ReportService
 from payroll_pro.services.salary_service import SalaryService
 from payroll_pro.services.user_service import UserService
 
@@ -45,4 +47,6 @@ class AppContext:
         self.attendance = AttendanceService(self.db, self.audit)
         self.biometric_import = BiometricImportService(self.db, self.audit)
         self.phase4_reports = Phase4ReportService(self.db, self.audit)
+        self.payroll = PayrollService(self.db, self.audit)
+        self.phase5_reports = Phase5ReportService(self.db, self.audit)
         self.dashboard = DashboardService(self.db, self.paths.backup_dir)

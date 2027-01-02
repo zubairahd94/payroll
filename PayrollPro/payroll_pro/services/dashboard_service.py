@@ -27,6 +27,7 @@ from payroll_pro.database.repositories_phase4 import (
     AttendanceRepository,
     OvertimeRepository,
 )
+from payroll_pro.database.repositories_phase5 import PayrollRepository
 from payroll_pro.database.schema import get_schema_version
 from payroll_pro.models import DashboardSummary, SessionContext
 from payroll_pro.security.permissions import Permission, RoleCode, require_permission
@@ -34,7 +35,7 @@ from payroll_pro.time_utils import current_salary_period_label
 
 
 class DashboardService:
-    """Computes real Phase 1–4 dashboard KPIs and system status."""
+    """Computes real Phase 1–5 dashboard KPIs and system status."""
 
     def __init__(
         self,
@@ -52,6 +53,7 @@ class DashboardService:
         advance_repo: AdvanceRepository | None = None,
         attendance_repo: AttendanceRepository | None = None,
         overtime_repo: OvertimeRepository | None = None,
+        payroll_repo: PayrollRepository | None = None,
     ) -> None:
         self._db = db
         self._backup_dir = Path(backup_dir)
@@ -67,11 +69,13 @@ class DashboardService:
         self._advances = advance_repo or AdvanceRepository()
         self._attendance = attendance_repo or AttendanceRepository()
         self._overtime = overtime_repo or OvertimeRepository()
+        self._payroll = payroll_repo or PayrollRepository()
 
     def get_summary(self, session: SessionContext | None) -> DashboardSummary:
         actor = require_permission(session, Permission.DASHBOARD_VIEW)
         today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        today_local = date.today().isoformat()
+        today_obj = date.today()
+        today_local = today_obj.isoformat()
         can_view_audit = actor.has_permission(Permission.AUDIT_VIEW)
 
         with self._db.connection() as conn:
@@ -98,6 +102,9 @@ class DashboardService:
 
             att_today = self._attendance.today_summary(conn, today_local)
             pending_ot = self._overtime.count_pending(conn)
+            pr_status, pr_net, pr_count = self._payroll.dashboard_period_summary(
+                conn, today_obj.year, today_obj.month
+            )
 
         ok, integrity = self._db.check_integrity()
         total_backups = len(list(self._backup_dir.glob("*.db"))) if self._backup_dir.exists() else 0
@@ -144,4 +151,7 @@ class DashboardService:
             weekly_off_today=att_today["weekly_off"],
             holiday_today=att_today["holiday"],
             pending_overtime=pending_ot,
+            current_payroll_status=pr_status,
+            current_payroll_net_paise=pr_net,
+            current_payroll_count=pr_count,
         )

@@ -2,7 +2,7 @@
 
 Desktop payroll management application built with **Python 3.12**, **PySide6**, **SQLite (`sqlite3`)**, **OpenPyXL**, and **ReportLab**.
 
-> **Current Status:** **Phase 1, Phase 2, Phase 3 & Phase 4 Complete** (Foundation & Security, Master & Employee Management, Salary Structure/Revisions/Advances/Ledger, Attendance, Shifts, Holidays, Leaves, Biometric CSV/Excel Import, Overtime, and 26 Exportable Reports). Phases 5–7 are intentionally not yet implemented.
+> **Current Status:** **Phase 1–5 Complete** (Foundation & Security, Master & Employee Management, Salary Structure/Revisions/Advances/Ledger, Attendance/Shifts/Biometric Import/Overtime, Monthly Payroll Processing & Statutory Engine, and 37 Exportable Reports). Phases 6–7 are intentionally not yet implemented.
 
 ---
 
@@ -14,9 +14,9 @@ Desktop payroll management application built with **Python 3.12**, **PySide6**, 
 | Deployment | Single computer, single company |
 | Employee Capacity | Tested with 500+ employees |
 | Salary Period | Calendar month |
-| Database | SQLite 3 (`data/payroll_pro.db`, schema v4, WAL mode, foreign keys ON) |
+| Database | SQLite 3 (`data/payroll_pro.db`, schema v5, WAL mode, foreign keys ON) |
 | Monetary Storage | Exact integer paise (`INTEGER`) with `Decimal` `ROUND_HALF_UP` math |
-| Sequence Codes | `RPP-XXXX`, `SAL-XXXX`, `REV-XXXX`, `ADV-XXXX`, `RCV-XXXX`, `SHF-XXXX`, `OT-XXXX`, `LV-XXXX`, `IMP-XXXX` |
+| Sequence Codes | `RPP-XXXX`, `SAL-XXXX`, `REV-XXXX`, `ADV-XXXX`, `RCV-XXXX`, `SHF-XXXX`, `OT-XXXX`, `LV-XXXX`, `IMP-XXXX`, `SCH-XXXX`, `PR-YYYYMM-XXXX` |
 | Default Backup Folder | `backups/` |
 | Password Hashing | Python stdlib `hashlib.scrypt` with random 16-byte salt |
 
@@ -74,6 +74,22 @@ Desktop payroll management application built with **Python 3.12**, **PySide6**, 
 - **Dashboard Summary**: Live Today's Attendance Summary strip (Active Employees, Present Today, Absent Today, On Leave, Weekly Off, Holiday, Pending OT).
 - **Strictly excluded from Phase 4:** Monthly payroll processing, attendance-based salary calculation, payslips, salary disbursement, statutory payroll deduction processing, and unverified direct eSSL LAN API integration.
 
+### Phase 5: Monthly Payroll Processing & Salary Calculation Engine
+- **Payroll Settings**: Administrator-configured default payroll month/year, salary calculation method (`CALENDAR_DAYS`, `FIXED_DAYS`, `WORKING_DAYS`), standard monthly working days, rounding mode (`NONE`, `NEAREST_RUPEE`, `ROUND_UP`, `ROUND_DOWN`), cut-off day, default payment mode, approval requirement, and auto-inclusion toggles for Approved OT and recovery schedules. **No hardcoded company policies or statutory rates.**
+- **Configurable Statutory Rules (`PF`, `ESI`, `PT`)**: Effective-dated rules with eligible employee categories, wage ceilings/limits (PF cap vs ESI eligibility threshold), separate **Employee & Employer** percentages or fixed amounts, and immutable statutory change history. All rules start disabled at `0.00%` / `₹0.00`. Employer contributions are stored separately and never deducted from employee Net Salary.
+- **Monthly Payroll Generation (`PR-YYYYMM-XXXX`)**: Generate for all active employees (+ mid-month leavers), department-wise, or individual employee. Preview breakdown, recalculate draft/calculated/reopened runs, and prevent duplicate employee-month payroll (`UNIQUE(period_year, period_month, employee_id)`).
+- **Attendance, Revision, OT & Advance Integration**:
+  - Decimal-safe integer paise math with joiner/leaver active-window proration and **zero double-deduction** of weekly offs, paid holidays, or `Absent` + LOP leave on the same date.
+  - Effective-dated salary structure lookup (`effective_date <= period_end`) so future-dated revisions never leak backwards.
+  - Approved Phase 4 overtime linked via `overtime_id UNIQUE` to prevent duplicate payouts; marked `Paid` automatically when payroll is paid.
+  - Approved recurring **Advance Recovery Schedules (`SCH-XXXX`)** + authorized manual adjustment capped at outstanding balance; when payroll is marked `Paid`, recoveries post atomically into `advance_recoveries` + `advance_recovery_allocations` so the **Employee Financial Ledger** stays in exact sync.
+- **Validations & Controlled Workflow**:
+  - Checks missing salary structure, missing attendance, missing punches, unapproved OT, pending revisions, invalid status, duplicate payroll, invalid advance recovery, missing statutory config, and negative net salary. Critical `ERROR`s block approval/finalisation; `WARNING`s can be overridden with remarks by authorized users.
+  - Workflow: `Draft → Calculated → Pending Approval → Approved → Finalized → Paid`. Finalized runs are locked against silent edits; controlled reopening (`Reopened`) requires `payroll.reopen` permission and a mandatory reason. `Paid` runs cannot be reopened.
+- **Monthly Payroll Register**: 18-column employee register, department-wise summary, monthly totals, and separate employer statutory contribution summary.
+- **11 Payroll Reports** (Excel `.xlsx`, PDF `.pdf`, and Print): Monthly Payroll Register, Employee Salary Statement, Department-wise Payroll Summary, Gross Salary, Net Salary, Deduction, Overtime Payment, LOP, Advance Recovery, Employer Contribution, and Payroll Status.
+- **Strictly excluded from Phase 5:** Payslip PDF design/bulk distribution, bank salary transfer files, direct bank integration, automated email distribution, TDS annual tax computation, and Form 16 generation (Phases 6+).
+
 ---
 
 ## Installation & Launch
@@ -121,7 +137,7 @@ pytest -v
 
 ### Test Environment Note
 
-- Automated tests (**70 passed**) and offscreen PySide6 UI screenshot checks were executed on **Linux (Python 3.12.16, PySide6 6.12.1, OpenPyXL 3.1.5, ReportLab 5.2.0, pytest 9.2.0, SQLite 3.45.1)**.
+- Automated tests (**78 passed**) and offscreen PySide6 UI screenshot checks were executed on **Linux (Python 3.12.16, PySide6 6.12.1, OpenPyXL 3.1.5, ReportLab 5.2.0, pytest 9.2.0, SQLite 3.45.1)**.
 - **Testing has not yet been performed on Windows.** Please validate launch, fonts, dialogs, printing, Excel/PDF exports, and backup/restore paths on the target Windows workstation.
 
 ---
@@ -157,6 +173,5 @@ Both `data/` and `backups/` are excluded from Git via `.gitignore`.
 
 ## Planned Future Phases
 
-- **Phase 5**: Monthly salary preparation & statutory calculations
 - **Phase 6**: Payslips (ReportLab PDF), Excel registers & cash/bank finalisation
 - **Phase 7**: Full Windows testing & PyInstaller EXE packaging

@@ -56,12 +56,16 @@ def test_main_window_admin_navigates_all_pages(ctx: AppContext, admin_session) -
         "holidays_leaves",
         "attendance_settings",
         "phase4_reports",
+        "payroll_processing",
+        "payroll_register",
+        "advance_schedules",
+        "payroll_settings",
+        "phase5_reports",
         "users",
         "roles",
         "audit",
         "backup",
         "password",
-        "payroll",
         "reports",
     ):
         win.navigate_to(key)
@@ -86,6 +90,11 @@ def test_main_window_viewer_gates_restricted_nav(ctx: AppContext, make_user_sess
     assert win._nav_buttons["holidays_leaves"].isEnabled() is True
     assert win._nav_buttons["attendance_settings"].isEnabled() is True
     assert win._nav_buttons["phase4_reports"].isEnabled() is True
+    assert win._nav_buttons["payroll_processing"].isEnabled() is True
+    assert win._nav_buttons["payroll_register"].isEnabled() is True
+    assert win._nav_buttons["advance_schedules"].isEnabled() is True
+    assert win._nav_buttons["payroll_settings"].isEnabled() is True
+    assert win._nav_buttons["phase5_reports"].isEnabled() is True
     assert win._nav_buttons["employee_advances"].isEnabled() is False
     assert win._nav_buttons["advance_recovery"].isEnabled() is False
     assert win._nav_buttons["roles"].isEnabled() is True

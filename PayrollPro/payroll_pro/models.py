@@ -173,6 +173,9 @@ class DashboardSummary:
     weekly_off_today: int = 0
     holiday_today: int = 0
     pending_overtime: int = 0
+    current_payroll_status: str = "Not Started"
+    current_payroll_net_paise: int = 0
+    current_payroll_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -656,3 +659,200 @@ class LeaveRecord:
     decision_remarks: str
     created_at: str
     updated_at: str
+
+
+# ---------------------------------------------------------------------------
+# Phase 5: Monthly Payroll Processing, Statutory Config & Recovery Schedules
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PayrollSettings:
+    payroll_month: int
+    payroll_year: int
+    calc_method: str  # CALENDAR_DAYS | FIXED_DAYS | WORKING_DAYS
+    standard_working_days: int
+    rounding_mode: str  # NONE | NEAREST_RUPEE | ROUND_UP | ROUND_DOWN
+    cutoff_day: int
+    default_payment_mode_id: int | None
+    default_payment_mode_name: str
+    require_approval: bool
+    auto_include_approved_ot: bool
+    auto_apply_advance_schedule: bool
+    updated_by: int | None
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class PayrollStatutoryConfig:
+    id: int
+    rule_code: str  # PF | ESI | PT
+    name: str
+    effective_from: str
+    calc_basis: str  # BASIC | GROSS | FIXED
+    eligible_categories: tuple[str, ...]
+    wage_ceiling_paise: int
+    employee_rate_percent: str
+    employer_rate_percent: str
+    fixed_employee_paise: int
+    fixed_employer_paise: int
+    is_enabled: bool
+    updated_by: int | None
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class PayrollStatutoryHistoryEntry:
+    id: int
+    config_id: int
+    rule_code: str
+    snapshot: dict[str, Any]
+    actor_username: str
+    created_at: str
+
+
+@dataclass(frozen=True)
+class AdvanceRecoverySchedule:
+    id: int
+    schedule_code: str
+    employee_id: int
+    emp_code: str
+    employee_name: str
+    department_name: str
+    monthly_amount_paise: int
+    effective_from: str
+    status: str  # Pending | Approved | Paused | Completed
+    remarks: str
+    requested_by_name: str
+    approved_by_name: str
+    approved_at: str | None
+    outstanding_balance_paise: int
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class PayrollRun:
+    id: int
+    run_code: str
+    period_year: int
+    period_month: int
+    department_id: int | None
+    department_name: str
+    status: str  # Draft | Calculated | Pending Approval | Approved | Finalized | Paid | Reopened
+    calc_method: str
+    rounding_mode: str
+    employee_count: int
+    total_gross_paise: int
+    total_deductions_paise: int
+    total_net_paise: int
+    total_employer_pf_paise: int
+    total_employer_esi_paise: int
+    total_employer_pt_paise: int
+    error_count: int
+    warning_count: int
+    payment_date: str | None
+    payment_mode_id: int | None
+    payment_mode_name: str
+    payment_reference: str
+    reopen_reason: str
+    remarks: str
+    created_by_name: str
+    approved_by_name: str
+    approved_at: str | None
+    finalized_by_name: str
+    finalized_at: str | None
+    paid_by_name: str
+    paid_at: str | None
+    reopened_by_name: str
+    reopened_at: str | None
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class PayrollRecord:
+    id: int
+    run_id: int
+    period_year: int
+    period_month: int
+    employee_id: int
+    emp_code: str
+    employee_name: str
+    department_id: int
+    department_name: str
+    designation: str
+    category_name: str
+    salary_structure_id: int | None
+    salary_structure_code: str
+    calendar_days: int
+    scheduled_working_days: str
+    divisor_days: str
+    active_days_in_period: str
+    present_days: str
+    paid_leave_days: str
+    lop_days: str
+    weekly_off_days: str
+    holiday_days: str
+    payable_days: str
+    basic_paise: int
+    hra_paise: int
+    conveyance_paise: int
+    other_allowance_paise: int
+    special_allowance_paise: int
+    other_earnings_paise: int
+    overtime_minutes: int
+    overtime_paise: int
+    gross_earnings_paise: int
+    employee_pf_paise: int
+    employee_esi_paise: int
+    employee_pt_paise: int
+    lop_deduction_paise: int
+    advance_recovery_paise: int
+    other_deductions_paise: int
+    total_deductions_paise: int
+    net_salary_paise: int
+    rounding_diff_paise: int
+    employer_pf_paise: int
+    employer_esi_paise: int
+    employer_pt_paise: int
+    manual_advance_override: bool
+    recovery_posted_id: int | None
+    payment_status: str  # Unpaid | Paid
+    payment_date: str | None
+    payment_mode_id: int | None
+    payment_mode_name: str
+    payment_reference: str
+    snapshot: dict[str, Any]
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class PayrollValidationIssue:
+    id: int
+    run_id: int
+    employee_id: int | None
+    emp_code: str
+    severity: str  # ERROR | WARNING
+    code: str
+    message: str
+    is_overridden: bool
+    override_remarks: str
+    overridden_by_name: str
+    overridden_at: str | None
+    created_at: str
+
+
+@dataclass(frozen=True)
+class PayrollHistoryEntry:
+    id: int
+    run_id: int
+    event_type: str
+    from_status: str
+    to_status: str
+    summary: str
+    details: dict[str, Any]
+    actor_username: str
+    created_at: str
+

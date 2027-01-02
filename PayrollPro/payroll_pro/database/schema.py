@@ -20,7 +20,7 @@ from payroll_pro.security.permissions import (
 )
 from payroll_pro.time_utils import utc_now_iso
 
-LATEST_SCHEMA_VERSION = 4
+LATEST_SCHEMA_VERSION = 5
 
 REQUIRED_TABLES: frozenset[str] = frozenset(
     {
@@ -71,6 +71,20 @@ PHASE4_TABLES: frozenset[str] = frozenset(
         "attendance_punches",
         "overtime_records",
         "leave_records",
+    }
+)
+
+PHASE5_TABLES: frozenset[str] = frozenset(
+    {
+        "payroll_settings",
+        "payroll_statutory_configs",
+        "payroll_statutory_history",
+        "advance_recovery_schedules",
+        "payroll_runs",
+        "payroll_records",
+        "payroll_record_overtime_links",
+        "payroll_record_validations",
+        "payroll_history",
     }
 )
 
@@ -640,6 +654,31 @@ def _apply_migrations(db: DatabaseManager, now: str) -> None:
             conn.execute(
                 """
                 INSERT INTO app_settings (key, value, updated_at, updated_by)
+                VALUES ('app_phase', '4', ?, NULL)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+                """,
+                (now,),
+            )
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO schema_migrations (version, description, applied_at)
+                VALUES (?, ?, ?)
+                """,
+                (
+                    4,
+                    "Phase 4 attendance, shifts & overtime: attendance_settings, shifts, employee_shift_assignments, holidays, attendance_records, attendance_history, attendance_import_batches, attendance_punches, overtime_records, leave_records",
+                    now,
+                ),
+            )
+
+    if current_version < 5:
+        with db.connection() as conn:
+            conn.executescript(_MIGRATION_V5_SQL)
+        with db.transaction() as conn:
+            _seed_phase5_defaults(conn, now)
+            conn.execute(
+                """
+                INSERT INTO app_settings (key, value, updated_at, updated_by)
                 VALUES ('app_phase', ?, ?, NULL)
                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
                 """,
@@ -651,8 +690,8 @@ def _apply_migrations(db: DatabaseManager, now: str) -> None:
                 VALUES (?, ?, ?)
                 """,
                 (
-                    4,
-                    "Phase 4 attendance, shifts & overtime: attendance_settings, shifts, employee_shift_assignments, holidays, attendance_records, attendance_history, attendance_import_batches, attendance_punches, overtime_records, leave_records",
+                    5,
+                    "Phase 5 monthly payroll processing: payroll_settings, payroll_statutory_configs, payroll_statutory_history, advance_recovery_schedules, payroll_runs, payroll_records, payroll_record_overtime_links, payroll_record_validations, payroll_history",
                     now,
                 ),
             )
@@ -897,6 +936,283 @@ def _seed_phase4_defaults(conn: sqlite3.Connection, now: str) -> None:
         """,
         (now,),
     )
+
+
+_MIGRATION_V5_SQL = """
+CREATE TABLE IF NOT EXISTS payroll_settings (
+    id                           INTEGER PRIMARY KEY CHECK (id = 1),
+    payroll_month                INTEGER NOT NULL DEFAULT 1 CHECK (payroll_month BETWEEN 1 AND 12),
+    payroll_year                 INTEGER NOT NULL DEFAULT 2027 CHECK (payroll_year BETWEEN 2000 AND 2100),
+    calc_method                  TEXT NOT NULL DEFAULT 'CALENDAR_DAYS' CHECK (calc_method IN ('CALENDAR_DAYS', 'FIXED_DAYS', 'WORKING_DAYS')),
+    standard_working_days        INTEGER NOT NULL DEFAULT 0 CHECK (standard_working_days >= 0 AND standard_working_days <= 31),
+    rounding_mode                TEXT NOT NULL DEFAULT 'NONE' CHECK (rounding_mode IN ('NONE', 'NEAREST_RUPEE', 'ROUND_UP', 'ROUND_DOWN')),
+    cutoff_day                   INTEGER NOT NULL DEFAULT 0 CHECK (cutoff_day >= 0 AND cutoff_day <= 31),
+    default_payment_mode_id      INTEGER,
+    require_approval             INTEGER NOT NULL DEFAULT 1 CHECK (require_approval IN (0, 1)),
+    auto_include_approved_ot     INTEGER NOT NULL DEFAULT 1 CHECK (auto_include_approved_ot IN (0, 1)),
+    auto_apply_advance_schedule  INTEGER NOT NULL DEFAULT 1 CHECK (auto_apply_advance_schedule IN (0, 1)),
+    updated_by                   INTEGER,
+    updated_at                   TEXT NOT NULL,
+    FOREIGN KEY (default_payment_mode_id) REFERENCES payment_modes(id) ON DELETE SET NULL,
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS payroll_statutory_configs (
+    id                       INTEGER PRIMARY KEY AUTOINCREMENT,
+    rule_code                TEXT NOT NULL CHECK (rule_code IN ('PF', 'ESI', 'PT')),
+    name                     TEXT NOT NULL,
+    effective_from           TEXT NOT NULL,
+    calc_basis               TEXT NOT NULL DEFAULT 'BASIC' CHECK (calc_basis IN ('BASIC', 'GROSS', 'FIXED')),
+    eligible_categories_json TEXT NOT NULL DEFAULT '[]',
+    wage_ceiling_paise       INTEGER NOT NULL DEFAULT 0 CHECK (wage_ceiling_paise >= 0),
+    employee_rate_percent    TEXT NOT NULL DEFAULT '0.00',
+    employer_rate_percent    TEXT NOT NULL DEFAULT '0.00',
+    fixed_employee_paise     INTEGER NOT NULL DEFAULT 0 CHECK (fixed_employee_paise >= 0),
+    fixed_employer_paise     INTEGER NOT NULL DEFAULT 0 CHECK (fixed_employer_paise >= 0),
+    is_enabled               INTEGER NOT NULL DEFAULT 0 CHECK (is_enabled IN (0, 1)),
+    updated_by               INTEGER,
+    updated_at               TEXT NOT NULL,
+    UNIQUE (rule_code, effective_from),
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS payroll_statutory_history (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    config_id       INTEGER NOT NULL,
+    rule_code       TEXT NOT NULL,
+    snapshot_json   TEXT NOT NULL,
+    actor_user_id   INTEGER,
+    actor_username  TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    FOREIGN KEY (config_id) REFERENCES payroll_statutory_configs(id) ON DELETE CASCADE,
+    FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS advance_recovery_schedules (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    schedule_code         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    employee_id           INTEGER NOT NULL,
+    monthly_amount_paise  INTEGER NOT NULL CHECK (monthly_amount_paise > 0),
+    effective_from        TEXT NOT NULL,
+    status                TEXT NOT NULL CHECK (status IN ('Pending', 'Approved', 'Paused', 'Completed')),
+    remarks               TEXT NOT NULL DEFAULT '',
+    requested_by          INTEGER,
+    approved_by           INTEGER,
+    approved_at           TEXT,
+    created_at            TEXT NOT NULL,
+    updated_at            TEXT NOT NULL,
+    FOREIGN KEY (employee_id) REFERENCES employees(id),
+    FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_adv_sched_emp_status ON advance_recovery_schedules(employee_id, status);
+
+CREATE TABLE IF NOT EXISTS payroll_runs (
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_code                    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    period_year                 INTEGER NOT NULL CHECK (period_year BETWEEN 2000 AND 2100),
+    period_month                INTEGER NOT NULL CHECK (period_month BETWEEN 1 AND 12),
+    department_id               INTEGER,
+    status                      TEXT NOT NULL CHECK (status IN (
+                                    'Draft', 'Calculated', 'Pending Approval',
+                                    'Approved', 'Finalized', 'Paid', 'Reopened'
+                                )),
+    calc_method                 TEXT NOT NULL,
+    rounding_mode               TEXT NOT NULL,
+    employee_count              INTEGER NOT NULL DEFAULT 0,
+    total_gross_paise           INTEGER NOT NULL DEFAULT 0,
+    total_deductions_paise      INTEGER NOT NULL DEFAULT 0,
+    total_net_paise             INTEGER NOT NULL DEFAULT 0,
+    total_employer_pf_paise     INTEGER NOT NULL DEFAULT 0,
+    total_employer_esi_paise    INTEGER NOT NULL DEFAULT 0,
+    total_employer_pt_paise     INTEGER NOT NULL DEFAULT 0,
+    error_count                 INTEGER NOT NULL DEFAULT 0,
+    warning_count               INTEGER NOT NULL DEFAULT 0,
+    payment_date                TEXT,
+    payment_mode_id             INTEGER,
+    payment_reference           TEXT NOT NULL DEFAULT '',
+    reopen_reason               TEXT NOT NULL DEFAULT '',
+    remarks                     TEXT NOT NULL DEFAULT '',
+    created_by                  INTEGER,
+    approved_by                 INTEGER,
+    approved_at                 TEXT,
+    finalized_by                INTEGER,
+    finalized_at                TEXT,
+    paid_by                     INTEGER,
+    paid_at                     TEXT,
+    reopened_by                 INTEGER,
+    reopened_at                 TEXT,
+    created_at                  TEXT NOT NULL,
+    updated_at                  TEXT NOT NULL,
+    FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL,
+    FOREIGN KEY (payment_mode_id) REFERENCES payment_modes(id) ON DELETE SET NULL,
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (finalized_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (paid_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (reopened_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_payroll_runs_period ON payroll_runs(period_year, period_month);
+CREATE INDEX IF NOT EXISTS idx_payroll_runs_status ON payroll_runs(status);
+
+CREATE TABLE IF NOT EXISTS payroll_records (
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id                      INTEGER NOT NULL,
+    period_year                 INTEGER NOT NULL CHECK (period_year BETWEEN 2000 AND 2100),
+    period_month                INTEGER NOT NULL CHECK (period_month BETWEEN 1 AND 12),
+    employee_id                 INTEGER NOT NULL,
+    emp_code                    TEXT NOT NULL,
+    employee_name               TEXT NOT NULL,
+    department_id               INTEGER NOT NULL,
+    department_name             TEXT NOT NULL,
+    designation                 TEXT NOT NULL,
+    category_name               TEXT NOT NULL,
+    salary_structure_id         INTEGER,
+    salary_structure_code       TEXT NOT NULL DEFAULT '',
+    calendar_days               INTEGER NOT NULL DEFAULT 0,
+    scheduled_working_days      TEXT NOT NULL DEFAULT '0',
+    divisor_days                TEXT NOT NULL DEFAULT '0',
+    active_days_in_period       TEXT NOT NULL DEFAULT '0',
+    present_days                TEXT NOT NULL DEFAULT '0',
+    paid_leave_days             TEXT NOT NULL DEFAULT '0',
+    lop_days                    TEXT NOT NULL DEFAULT '0',
+    weekly_off_days             TEXT NOT NULL DEFAULT '0',
+    holiday_days                TEXT NOT NULL DEFAULT '0',
+    payable_days                TEXT NOT NULL DEFAULT '0',
+    basic_paise                 INTEGER NOT NULL DEFAULT 0,
+    hra_paise                   INTEGER NOT NULL DEFAULT 0,
+    conveyance_paise            INTEGER NOT NULL DEFAULT 0,
+    other_allowance_paise       INTEGER NOT NULL DEFAULT 0,
+    special_allowance_paise     INTEGER NOT NULL DEFAULT 0,
+    other_earnings_paise        INTEGER NOT NULL DEFAULT 0,
+    overtime_minutes            INTEGER NOT NULL DEFAULT 0,
+    overtime_paise              INTEGER NOT NULL DEFAULT 0,
+    gross_earnings_paise        INTEGER NOT NULL DEFAULT 0,
+    employee_pf_paise           INTEGER NOT NULL DEFAULT 0,
+    employee_esi_paise          INTEGER NOT NULL DEFAULT 0,
+    employee_pt_paise           INTEGER NOT NULL DEFAULT 0,
+    lop_deduction_paise         INTEGER NOT NULL DEFAULT 0,
+    advance_recovery_paise      INTEGER NOT NULL DEFAULT 0,
+    other_deductions_paise      INTEGER NOT NULL DEFAULT 0,
+    total_deductions_paise      INTEGER NOT NULL DEFAULT 0,
+    net_salary_paise            INTEGER NOT NULL DEFAULT 0,
+    rounding_diff_paise         INTEGER NOT NULL DEFAULT 0,
+    employer_pf_paise           INTEGER NOT NULL DEFAULT 0,
+    employer_esi_paise          INTEGER NOT NULL DEFAULT 0,
+    employer_pt_paise           INTEGER NOT NULL DEFAULT 0,
+    manual_advance_override     INTEGER NOT NULL DEFAULT 0 CHECK (manual_advance_override IN (0, 1)),
+    recovery_posted_id          INTEGER,
+    payment_status              TEXT NOT NULL DEFAULT 'Unpaid' CHECK (payment_status IN ('Unpaid', 'Paid')),
+    payment_date                TEXT,
+    payment_mode_id             INTEGER,
+    payment_reference           TEXT NOT NULL DEFAULT '',
+    snapshot_json               TEXT NOT NULL DEFAULT '{}',
+    created_at                  TEXT NOT NULL,
+    updated_at                  TEXT NOT NULL,
+    UNIQUE (period_year, period_month, employee_id),
+    FOREIGN KEY (run_id) REFERENCES payroll_runs(id) ON DELETE CASCADE,
+    FOREIGN KEY (employee_id) REFERENCES employees(id),
+    FOREIGN KEY (department_id) REFERENCES departments(id),
+    FOREIGN KEY (salary_structure_id) REFERENCES salary_structures(id) ON DELETE SET NULL,
+    FOREIGN KEY (recovery_posted_id) REFERENCES advance_recoveries(id) ON DELETE SET NULL,
+    FOREIGN KEY (payment_mode_id) REFERENCES payment_modes(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_payroll_records_run ON payroll_records(run_id);
+CREATE INDEX IF NOT EXISTS idx_payroll_records_period ON payroll_records(period_year, period_month);
+CREATE INDEX IF NOT EXISTS idx_payroll_records_emp ON payroll_records(employee_id);
+CREATE INDEX IF NOT EXISTS idx_payroll_records_dept ON payroll_records(department_id);
+
+CREATE TABLE IF NOT EXISTS payroll_record_overtime_links (
+    payroll_record_id  INTEGER NOT NULL,
+    overtime_id        INTEGER NOT NULL UNIQUE,
+    amount_paise       INTEGER NOT NULL DEFAULT 0,
+    ot_minutes         INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (payroll_record_id, overtime_id),
+    FOREIGN KEY (payroll_record_id) REFERENCES payroll_records(id) ON DELETE CASCADE,
+    FOREIGN KEY (overtime_id) REFERENCES overtime_records(id)
+);
+
+CREATE TABLE IF NOT EXISTS payroll_record_validations (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id             INTEGER NOT NULL,
+    employee_id        INTEGER,
+    emp_code           TEXT NOT NULL DEFAULT '',
+    severity           TEXT NOT NULL CHECK (severity IN ('ERROR', 'WARNING')),
+    code               TEXT NOT NULL,
+    message            TEXT NOT NULL,
+    is_overridden      INTEGER NOT NULL DEFAULT 0 CHECK (is_overridden IN (0, 1)),
+    override_remarks   TEXT NOT NULL DEFAULT '',
+    overridden_by      INTEGER,
+    overridden_at      TEXT,
+    created_at         TEXT NOT NULL,
+    FOREIGN KEY (run_id) REFERENCES payroll_runs(id) ON DELETE CASCADE,
+    FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE SET NULL,
+    FOREIGN KEY (overridden_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_payroll_val_run ON payroll_record_validations(run_id, severity);
+
+CREATE TABLE IF NOT EXISTS payroll_history (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id          INTEGER NOT NULL,
+    event_type      TEXT NOT NULL,
+    from_status     TEXT NOT NULL DEFAULT '',
+    to_status       TEXT NOT NULL DEFAULT '',
+    summary         TEXT NOT NULL,
+    details_json    TEXT NOT NULL DEFAULT '{}',
+    actor_user_id   INTEGER,
+    actor_username  TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    FOREIGN KEY (run_id) REFERENCES payroll_runs(id) ON DELETE CASCADE,
+    FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_payroll_history_run ON payroll_history(run_id, id DESC);
+"""
+
+
+def _seed_phase5_defaults(conn: sqlite3.Connection, now: str) -> None:
+    for seq_name in ("payroll_run", "adv_schedule"):
+        conn.execute(
+            "INSERT OR IGNORE INTO id_sequences (name, last_value) VALUES (?, 0)",
+            (seq_name,),
+        )
+    bank_row = conn.execute(
+        "SELECT id FROM payment_modes WHERE name = 'Bank' COLLATE NOCASE LIMIT 1"
+    ).fetchone()
+    default_mode_id = int(bank_row["id"]) if bank_row else None
+    cur_year = int(now[:4])
+    cur_month = int(now[5:7])
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO payroll_settings (
+            id, payroll_month, payroll_year, calc_method, standard_working_days,
+            rounding_mode, cutoff_day, default_payment_mode_id, require_approval,
+            auto_include_approved_ot, auto_apply_advance_schedule, updated_by, updated_at
+        ) VALUES (1, ?, ?, 'CALENDAR_DAYS', 0, 'NONE', 0, ?, 1, 1, 1, NULL, ?)
+        """,
+        (cur_month, cur_year, default_mode_id, now),
+    )
+    # Statutory configs seeded DISABLED at 0.00% / ₹0.00 — NO hardcoded statutory percentages or wage ceilings!
+    defaults = (
+        ("PF", "Provident Fund (PF)", "BASIC", '["PF","ESI + PF"]'),
+        ("ESI", "Employees' State Insurance (ESI)", "GROSS", '["ESI","ESI + PF"]'),
+        ("PT", "Professional Tax (PT)", "FIXED", '["PF","ESI","ESI + PF","Non"]'),
+    )
+    for code, name, basis, cats_json in defaults:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO payroll_statutory_configs (
+                rule_code, name, effective_from, calc_basis, eligible_categories_json,
+                wage_ceiling_paise, employee_rate_percent, employer_rate_percent,
+                fixed_employee_paise, fixed_employer_paise, is_enabled, updated_by, updated_at
+            ) VALUES (?, ?, '2020-01-01', ?, ?, 0, '0.00', '0.00', 0, 0, 0, NULL, ?)
+            """,
+            (code, name, basis, cats_json, now),
+        )
 
 
 def initialize_database(db: DatabaseManager) -> None:

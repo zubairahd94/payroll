@@ -65,7 +65,7 @@ class DashboardPage(QWidget):
         # Header
         header = PageHeader(
             "Dashboard Overview",
-            "Live summary across Phase 1–4: employees, compensation, attendance, overtime, users, and database health.",
+            "Live summary across Phase 1–5: employees, compensation, attendance, overtime, monthly payroll, users, and database health.",
         )
         self._refresh_btn = QPushButton("Refresh")
         self._refresh_btn.setIcon(render_icon("refresh", theme.TEXT_SECONDARY, 15))
@@ -160,6 +160,7 @@ class DashboardPage(QWidget):
         rows = [
             ("company", "Company Name"),
             ("period", "Salary Period"),
+            ("payroll", "Current Payroll"),
             ("capacity", "Employee Capacity"),
             ("masters", "Reference Masters"),
             ("db_size", "Database Size"),
@@ -273,8 +274,8 @@ class DashboardPage(QWidget):
             ("P1", "Foundation & Security", "COMPLETE"),
             ("P2", "Masters & Employees", "COMPLETE"),
             ("P3", "Salary & Advances", "COMPLETE"),
-            ("P4", "Attendance & OT", "ACTIVE"),
-            ("P5", "Monthly Payroll", "PLANNED"),
+            ("P4", "Attendance & OT", "COMPLETE"),
+            ("P5", "Monthly Payroll", "ACTIVE"),
             ("P6", "Payslips & Reports", "PLANNED"),
             ("P7", "Testing & EXE", "PLANNED"),
         ]
@@ -346,6 +347,11 @@ class DashboardPage(QWidget):
 
         self._sys_values["company"].setText(summary.company_name)
         self._sys_values["period"].setText(f"Calendar Month ({summary.salary_period_label})")
+        self._sys_values["payroll"].setText(
+            f"{summary.current_payroll_status}  ({summary.current_payroll_count} emp, Net {format_inr(summary.current_payroll_net_paise)})"
+            if summary.current_payroll_count
+            else summary.current_payroll_status
+        )
         self._sys_values["capacity"].setText(f"{summary.total_employees} / {summary.max_employees} employees")
         self._sys_values["masters"].setText(
             f"{summary.total_departments} depts • {summary.total_categories} categories • {summary.total_payment_modes} modes"

@@ -28,6 +28,7 @@ from payroll_pro.time_utils import current_salary_period_label
 from payroll_pro.ui import theme
 from payroll_pro.ui.icons import render_icon
 from payroll_pro.ui.pages.advance_recovery_page import AdvanceRecoveryPage
+from payroll_pro.ui.pages.advance_schedules_page import AdvanceSchedulesPage
 from payroll_pro.ui.pages.advances_page import AdvancesPage
 from payroll_pro.ui.pages.attendance_page import AttendancePage
 from payroll_pro.ui.pages.attendance_settings_page import AttendanceSettingsPage
@@ -42,8 +43,12 @@ from payroll_pro.ui.pages.financial_ledger_page import FinancialLedgerPage
 from payroll_pro.ui.pages.holidays_leaves_page import HolidaysLeavesPage
 from payroll_pro.ui.pages.masters_page import MastersPage
 from payroll_pro.ui.pages.overtime_page import OvertimePage
+from payroll_pro.ui.pages.payroll_processing_page import PayrollProcessingPage
+from payroll_pro.ui.pages.payroll_register_page import PayrollRegisterPage
+from payroll_pro.ui.pages.payroll_settings_page import PayrollSettingsPage
 from payroll_pro.ui.pages.phase3_reports_page import Phase3ReportsPage
 from payroll_pro.ui.pages.phase4_reports_page import Phase4ReportsPage
+from payroll_pro.ui.pages.phase5_reports_page import Phase5ReportsPage
 from payroll_pro.ui.pages.placeholder_page import PlaceholderPage
 from payroll_pro.ui.pages.roles_page import RolesPage
 from payroll_pro.ui.pages.salary_revision_page import SalaryRevisionPage
@@ -100,14 +105,19 @@ class MainWindow(QMainWindow):
             NavItem("holidays_leaves", "Holidays & Leaves", "Attendance  /  Holidays & Leaves", "clock", "ATTENDANCE & OVERTIME", Permission.ATTENDANCE_VIEW),
             NavItem("attendance_settings", "Attendance Settings", "Attendance  /  Settings", "shield", "ATTENDANCE & OVERTIME", Permission.ATTENDANCE_VIEW),
             NavItem("phase4_reports", "Attendance & OT Reports", "Attendance  /  Reports & Exports", "file_text", "ATTENDANCE & OVERTIME", Permission.ATTENDANCE_VIEW),
+            # Phase 5 active modules
+            NavItem("payroll_processing", "Payroll Processing", "Payroll  /  Monthly Processing", "calculator", "MONTHLY PAYROLL", Permission.PAYROLL_VIEW),
+            NavItem("payroll_register", "Payroll Register", "Payroll  /  Monthly Register", "file_text", "MONTHLY PAYROLL", Permission.PAYROLL_VIEW),
+            NavItem("advance_schedules", "Recovery Schedules", "Payroll  /  Advance Schedules", "clock", "MONTHLY PAYROLL", Permission.PAYROLL_VIEW),
+            NavItem("payroll_settings", "Payroll Settings", "Payroll  /  Settings & Statutory", "shield", "MONTHLY PAYROLL", Permission.PAYROLL_VIEW),
+            NavItem("phase5_reports", "Payroll Reports", "Payroll  /  Reports & Exports", "file_text", "MONTHLY PAYROLL", Permission.PAYROLL_VIEW),
             # Administration
             NavItem("users", "User Management", "Administration  /  Users", "users", "ADMINISTRATION", Permission.USERS_VIEW, shortcut="Alt+2"),
             NavItem("roles", "Roles & Permissions", "Administration  /  Roles", "shield", "ADMINISTRATION", Permission.ROLES_VIEW, shortcut="Alt+3"),
             NavItem("audit", "Audit Logs", "Administration  /  Audit Logs", "audit", "ADMINISTRATION", Permission.AUDIT_VIEW, shortcut="Alt+4"),
             NavItem("backup", "Backup & Restore", "Administration  /  Backup", "database", "ADMINISTRATION", Permission.BACKUP_CREATE, shortcut="Alt+5"),
             NavItem("password", "Change Password", "Administration  /  Password", "key", "ADMINISTRATION", Permission.PASSWORD_CHANGE_OWN, shortcut="Alt+6"),
-            # Upcoming Phase 5-6 placeholders
-            NavItem("payroll", "Monthly Payroll", "Upcoming  /  Phase 5", "calculator", "UPCOMING MODULES", phase_tag="P5"),
+            # Upcoming Phase 6 placeholder
             NavItem("reports", "Payslips & Reports", "Upcoming  /  Phase 6", "file_text", "UPCOMING MODULES", phase_tag="P6"),
         ]
         self._nav_meta = {item.key: item for item in self._nav_items}
@@ -305,17 +315,11 @@ class MainWindow(QMainWindow):
         self._pages["holidays_leaves"] = HolidaysLeavesPage(self._ctx)
         self._pages["attendance_settings"] = AttendanceSettingsPage(self._ctx)
         self._pages["phase4_reports"] = Phase4ReportsPage(self._ctx)
-        self._pages["payroll"] = PlaceholderPage(
-            "Monthly Salary Preparation & Statutory",
-            "Phase 5",
-            "calculator",
-            "Automated calendar-month salary calculation with statutory deductions and validations.",
-            [
-                "Pro-rata earnings, overtime pay, and advance deductions",
-                "Configurable statutory calculation rules (PF / ESI / PT / TDS)",
-                "Draft review, variance checks, and lock preparation workflow",
-            ],
-        )
+        self._pages["payroll_processing"] = PayrollProcessingPage(self._ctx)
+        self._pages["payroll_register"] = PayrollRegisterPage(self._ctx)
+        self._pages["advance_schedules"] = AdvanceSchedulesPage(self._ctx)
+        self._pages["payroll_settings"] = PayrollSettingsPage(self._ctx)
+        self._pages["phase5_reports"] = Phase5ReportsPage(self._ctx)
         self._pages["reports"] = PlaceholderPage(
             "Payslips, Reports & Cash/Bank Finalisation",
             "Phase 6",
