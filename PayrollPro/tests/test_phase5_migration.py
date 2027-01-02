@@ -57,14 +57,14 @@ def test_migrate_v4_to_v5_preserves_records_and_seeds_zero_statutory_rates(tmp_p
 
     assert get_schema_version(db) == 4
     initialize_database(db)
-    assert get_schema_version(db) == 5
+    assert get_schema_version(db) == 6
 
     with db.connection() as conn:
         tables = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         assert PHASE5_TABLES.issubset(tables)
 
-        # Excluded Phase 6+ tables must NOT exist
-        for forbidden in ("payslips", "bank_transfer_files", "tds_calculations", "form16_records"):
+        # Excluded unimplemented tables must NOT exist
+        for forbidden in ("bank_transfer_files", "tds_calculations", "form16_records"):
             assert forbidden not in tables
 
         emp = conn.execute("SELECT emp_code, full_name FROM employees").fetchone()

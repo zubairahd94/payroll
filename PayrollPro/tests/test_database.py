@@ -13,6 +13,7 @@ from payroll_pro.database.schema import (
     PHASE3_TABLES,
     PHASE4_TABLES,
     PHASE5_TABLES,
+    PHASE6_TABLES,
     REQUIRED_TABLES,
     get_schema_version,
     initialize_database,
@@ -23,7 +24,7 @@ from payroll_pro.services.container import AppContext
 def test_schema_tables_and_idempotency(ctx: AppContext) -> None:
     assert ctx.paths.db_path.name == "payroll_pro.db"
     assert ctx.paths.db_path.exists()
-    assert get_schema_version(ctx.db) == 5
+    assert get_schema_version(ctx.db) == 6
 
     with ctx.db.connection() as conn:
         rows = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
@@ -33,13 +34,14 @@ def test_schema_tables_and_idempotency(ctx: AppContext) -> None:
         assert PHASE3_TABLES.issubset(tables)
         assert PHASE4_TABLES.issubset(tables)
         assert PHASE5_TABLES.issubset(tables)
+        assert PHASE6_TABLES.issubset(tables)
 
         fk_on = conn.execute("PRAGMA foreign_keys;").fetchone()[0]
         assert fk_on == 1
 
     # Calling initialize_database again must be completely safe and idempotent
     initialize_database(ctx.db)
-    assert get_schema_version(ctx.db) == 5
+    assert get_schema_version(ctx.db) == 6
 
 
 def test_seed_roles_and_settings(ctx: AppContext) -> None:

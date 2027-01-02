@@ -10,16 +10,20 @@ from payroll_pro.services.attendance_service import AttendanceService
 from payroll_pro.services.audit_service import AuditService
 from payroll_pro.services.auth_service import AuthService
 from payroll_pro.services.backup_service import BackupService
+from payroll_pro.services.bank_export_service import BankExportService
 from payroll_pro.services.biometric_import_service import BiometricImportService
 from payroll_pro.services.dashboard_service import DashboardService
 from payroll_pro.services.employee_service import EmployeeService
 from payroll_pro.services.ledger_service import LedgerService
 from payroll_pro.services.master_service import MasterService
+from payroll_pro.services.payment_service import PaymentService
 from payroll_pro.services.payroll_service import PayrollService
+from payroll_pro.services.payslip_service import PayslipService
 from payroll_pro.services.report_service import ReportService
 from payroll_pro.services.report_service_phase3 import Phase3ReportService
 from payroll_pro.services.report_service_phase4 import Phase4ReportService
 from payroll_pro.services.report_service_phase5 import Phase5ReportService
+from payroll_pro.services.report_service_phase6 import Phase6ReportService
 from payroll_pro.services.salary_service import SalaryService
 from payroll_pro.services.user_service import UserService
 
@@ -49,4 +53,8 @@ class AppContext:
         self.phase4_reports = Phase4ReportService(self.db, self.audit)
         self.payroll = PayrollService(self.db, self.audit)
         self.phase5_reports = Phase5ReportService(self.db, self.audit)
+        self.payslips = PayslipService(self.db, self.audit, self.paths.resolved_archive_dir)
+        self.payments = PaymentService(self.db, self.audit)
+        self.bank_export = BankExportService(self.db, self.audit)
+        self.phase6_reports = Phase6ReportService(self.db, self.audit)
         self.dashboard = DashboardService(self.db, self.paths.backup_dir)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 from payroll_pro.config import (
@@ -20,7 +21,7 @@ from payroll_pro.security.permissions import (
 )
 from payroll_pro.time_utils import utc_now_iso
 
-LATEST_SCHEMA_VERSION = 5
+LATEST_SCHEMA_VERSION = 6
 
 REQUIRED_TABLES: frozenset[str] = frozenset(
     {
@@ -85,6 +86,16 @@ PHASE5_TABLES: frozenset[str] = frozenset(
         "payroll_record_overtime_links",
         "payroll_record_validations",
         "payroll_history",
+    }
+)
+
+PHASE6_TABLES: frozenset[str] = frozenset(
+    {
+        "payslip_settings",
+        "employee_bank_details",
+        "bank_export_templates",
+        "payslips",
+        "salary_payments",
     }
 )
 
@@ -679,6 +690,31 @@ def _apply_migrations(db: DatabaseManager, now: str) -> None:
             conn.execute(
                 """
                 INSERT INTO app_settings (key, value, updated_at, updated_by)
+                VALUES ('app_phase', '5', ?, NULL)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+                """,
+                (now,),
+            )
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO schema_migrations (version, description, applied_at)
+                VALUES (?, ?, ?)
+                """,
+                (
+                    5,
+                    "Phase 5 monthly payroll processing: payroll_settings, payroll_statutory_configs, payroll_statutory_history, advance_recovery_schedules, payroll_runs, payroll_records, payroll_record_overtime_links, payroll_record_validations, payroll_history",
+                    now,
+                ),
+            )
+
+    if current_version < 6:
+        with db.connection() as conn:
+            conn.executescript(_MIGRATION_V6_SQL)
+        with db.transaction() as conn:
+            _seed_phase6_defaults(conn, now)
+            conn.execute(
+                """
+                INSERT INTO app_settings (key, value, updated_at, updated_by)
                 VALUES ('app_phase', ?, ?, NULL)
                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
                 """,
@@ -690,8 +726,8 @@ def _apply_migrations(db: DatabaseManager, now: str) -> None:
                 VALUES (?, ?, ?)
                 """,
                 (
-                    5,
-                    "Phase 5 monthly payroll processing: payroll_settings, payroll_statutory_configs, payroll_statutory_history, advance_recovery_schedules, payroll_runs, payroll_records, payroll_record_overtime_links, payroll_record_validations, payroll_history",
+                    6,
+                    "Phase 6 payslips, payments & bank export: payslip_settings, employee_bank_details, bank_export_templates, payslips, salary_payments",
                     now,
                 ),
             )
@@ -1213,6 +1249,157 @@ def _seed_phase5_defaults(conn: sqlite3.Connection, now: str) -> None:
             """,
             (code, name, basis, cats_json, now),
         )
+
+
+_MIGRATION_V6_SQL = """
+CREATE TABLE IF NOT EXISTS payslip_settings (
+    id                     INTEGER PRIMARY KEY CHECK (id = 1),
+    company_name           TEXT NOT NULL DEFAULT 'Reliance Poly Pack',
+    company_address        TEXT NOT NULL DEFAULT '',
+    company_logo_path      TEXT NOT NULL DEFAULT '',
+    company_phone          TEXT NOT NULL DEFAULT '',
+    company_email          TEXT NOT NULL DEFAULT '',
+    payslip_title          TEXT NOT NULL DEFAULT 'Salary Payslip',
+    currency_symbol        TEXT NOT NULL DEFAULT '₹',
+    signatory_name         TEXT NOT NULL DEFAULT '',
+    signatory_designation  TEXT NOT NULL DEFAULT 'Authorized Signatory',
+    footer_text            TEXT NOT NULL DEFAULT 'This is a computer-generated payslip and does not require a physical signature.',
+    archive_dir            TEXT NOT NULL DEFAULT '',
+    paper_size             TEXT NOT NULL DEFAULT 'A4' CHECK (paper_size IN ('A4', 'LETTER')),
+    show_employer_contrib  INTEGER NOT NULL DEFAULT 1 CHECK (show_employer_contrib IN (0, 1)),
+    updated_by             INTEGER,
+    updated_at             TEXT NOT NULL,
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS employee_bank_details (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id          INTEGER NOT NULL UNIQUE,
+    account_holder_name  TEXT NOT NULL,
+    bank_name            TEXT NOT NULL,
+    account_number       TEXT NOT NULL,
+    ifsc_code            TEXT NOT NULL,
+    branch               TEXT NOT NULL DEFAULT '',
+    updated_by           INTEGER,
+    updated_at           TEXT NOT NULL,
+    FOREIGN KEY (employee_id) REFERENCES employees(id),
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS bank_export_templates (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    template_name  TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    file_format    TEXT NOT NULL CHECK (file_format IN ('EXCEL', 'CSV')),
+    columns_json   TEXT NOT NULL,
+    is_default     INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+    updated_by     INTEGER,
+    updated_at     TEXT NOT NULL,
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS payslips (
+    id                      INTEGER PRIMARY KEY AUTOINCREMENT,
+    payslip_code            TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    payroll_record_id       INTEGER,
+    run_id                  INTEGER NOT NULL,
+    employee_id             INTEGER NOT NULL,
+    emp_code                TEXT NOT NULL,
+    period_year             INTEGER NOT NULL,
+    period_month            INTEGER NOT NULL,
+    financial_year          TEXT NOT NULL,
+    version                 INTEGER NOT NULL DEFAULT 1,
+    is_latest               INTEGER NOT NULL DEFAULT 1 CHECK (is_latest IN (0, 1)),
+    gross_earnings_paise    INTEGER NOT NULL DEFAULT 0,
+    total_deductions_paise  INTEGER NOT NULL DEFAULT 0,
+    net_salary_paise        INTEGER NOT NULL DEFAULT 0,
+    file_path               TEXT NOT NULL,
+    sha256                  TEXT NOT NULL DEFAULT '',
+    generated_by            INTEGER,
+    generated_at            TEXT NOT NULL,
+    remarks                 TEXT NOT NULL DEFAULT '',
+    FOREIGN KEY (payroll_record_id) REFERENCES payroll_records(id) ON DELETE SET NULL,
+    FOREIGN KEY (run_id) REFERENCES payroll_runs(id),
+    FOREIGN KEY (employee_id) REFERENCES employees(id),
+    FOREIGN KEY (generated_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_payslips_emp ON payslips(employee_id, period_year DESC, period_month DESC);
+CREATE INDEX IF NOT EXISTS idx_payslips_period ON payslips(period_year, period_month, is_latest);
+CREATE INDEX IF NOT EXISTS idx_payslips_fy ON payslips(financial_year);
+
+CREATE TABLE IF NOT EXISTS salary_payments (
+    id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+    payroll_record_id      INTEGER UNIQUE,
+    employee_id            INTEGER NOT NULL,
+    period_year            INTEGER NOT NULL,
+    period_month           INTEGER NOT NULL,
+    net_salary_paise       INTEGER NOT NULL,
+    payment_mode_id        INTEGER,
+    payment_date           TEXT,
+    transaction_reference  TEXT NOT NULL DEFAULT '',
+    status                 TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Paid', 'Failed', 'Cancelled')),
+    remarks                TEXT NOT NULL DEFAULT '',
+    updated_by             INTEGER,
+    created_at             TEXT NOT NULL,
+    updated_at             TEXT NOT NULL,
+    FOREIGN KEY (payroll_record_id) REFERENCES payroll_records(id) ON DELETE SET NULL,
+    FOREIGN KEY (employee_id) REFERENCES employees(id),
+    FOREIGN KEY (payment_mode_id) REFERENCES payment_modes(id) ON DELETE SET NULL,
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_salary_payments_unique_ref
+    ON salary_payments(transaction_reference COLLATE NOCASE)
+    WHERE transaction_reference != '';
+CREATE INDEX IF NOT EXISTS idx_salary_payments_period ON salary_payments(period_year, period_month, status);
+CREATE INDEX IF NOT EXISTS idx_salary_payments_emp ON salary_payments(employee_id);
+"""
+
+
+def _seed_phase6_defaults(conn: sqlite3.Connection, now: str) -> None:
+    conn.execute("INSERT OR IGNORE INTO id_sequences (name, last_value) VALUES ('payslip', 0)")
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO payslip_settings (
+            id, company_name, company_address, company_logo_path, company_phone,
+            company_email, payslip_title, currency_symbol, signatory_name,
+            signatory_designation, footer_text, archive_dir, paper_size,
+            show_employer_contrib, updated_by, updated_at
+        ) VALUES (
+            1, ?, '', '', '', '', 'Salary Payslip', '₹', '', 'Authorized Signatory',
+            'This is a computer-generated payslip and does not require a physical signature.',
+            '', 'A4', 1, NULL, ?
+        )
+        """,
+        (COMPANY_NAME, now),
+    )
+    # Generic configurable templates (no bank-specific upload format invented)
+    default_cols = json.dumps([
+        ["Employee ID", "emp_code"],
+        ["Employee Name", "employee_name"],
+        ["Account Holder", "account_holder_name"],
+        ["Bank Name", "bank_name"],
+        ["Account Number", "account_number"],
+        ["IFSC", "ifsc_code"],
+        ["Net Salary", "net_salary"],
+        ["Payment Reference", "payment_reference"],
+    ])
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO bank_export_templates (
+            template_name, file_format, columns_json, is_default, updated_by, updated_at
+        ) VALUES ('Generic Excel Transfer', 'EXCEL', ?, 1, NULL, ?)
+        """,
+        (default_cols, now),
+    )
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO bank_export_templates (
+            template_name, file_format, columns_json, is_default, updated_by, updated_at
+        ) VALUES ('Generic CSV Transfer', 'CSV', ?, 0, NULL, ?)
+        """,
+        (default_cols, now),
+    )
 
 
 def initialize_database(db: DatabaseManager) -> None:

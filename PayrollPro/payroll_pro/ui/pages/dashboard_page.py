@@ -65,7 +65,7 @@ class DashboardPage(QWidget):
         # Header
         header = PageHeader(
             "Dashboard Overview",
-            "Live summary across Phase 1–5: employees, compensation, attendance, overtime, monthly payroll, users, and database health.",
+            "Live summary across Phase 1–6: employees, compensation, attendance, overtime, monthly payroll, payslips, users, and database health.",
         )
         self._refresh_btn = QPushButton("Refresh")
         self._refresh_btn.setIcon(render_icon("refresh", theme.TEXT_SECONDARY, 15))
@@ -275,8 +275,8 @@ class DashboardPage(QWidget):
             ("P2", "Masters & Employees", "COMPLETE"),
             ("P3", "Salary & Advances", "COMPLETE"),
             ("P4", "Attendance & OT", "COMPLETE"),
-            ("P5", "Monthly Payroll", "ACTIVE"),
-            ("P6", "Payslips & Reports", "PLANNED"),
+            ("P5", "Monthly Payroll", "COMPLETE"),
+            ("P6", "Payslips & Reports", "ACTIVE"),
             ("P7", "Testing & EXE", "PLANNED"),
         ]
         for code, name, state in phases:

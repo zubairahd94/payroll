@@ -2,7 +2,7 @@
 
 Desktop payroll management application built with **Python 3.12**, **PySide6**, **SQLite (`sqlite3`)**, **OpenPyXL**, and **ReportLab**.
 
-> **Current Status:** **Phase 1–5 Complete** (Foundation & Security, Master & Employee Management, Salary Structure/Revisions/Advances/Ledger, Attendance/Shifts/Biometric Import/Overtime, Monthly Payroll Processing & Statutory Engine, and 37 Exportable Reports). Phases 6–7 are intentionally not yet implemented.
+> **Current Status:** **Phase 1–6 Complete** (Foundation & Security, Master & Employee Management, Salary Structure/Revisions/Advances/Ledger, Attendance/Shifts/Biometric Import/Overtime, Monthly Payroll Processing & Statutory Engine, Payslip Generation/Archive/Payment Register/Bank Transfer Export, and 49 Exportable Reports). Phase 7 (Windows testing & PyInstaller EXE packaging) is intentionally not yet implemented.
 
 ---
 
@@ -12,12 +12,12 @@ Desktop payroll management application built with **Python 3.12**, **PySide6**, 
 | :--- | :--- |
 | Company | Reliance Poly Pack |
 | Deployment | Single computer, single company |
-| Employee Capacity | Tested with 500+ employees |
+| Employee Capacity | Tested with 500+ employees (payroll + bulk PDF generation) |
 | Salary Period | Calendar month |
-| Database | SQLite 3 (`data/payroll_pro.db`, schema v5, WAL mode, foreign keys ON) |
+| Database | SQLite 3 (`data/payroll_pro.db`, schema v6, WAL mode, foreign keys ON) |
 | Monetary Storage | Exact integer paise (`INTEGER`) with `Decimal` `ROUND_HALF_UP` math |
-| Sequence Codes | `RPP-XXXX`, `SAL-XXXX`, `REV-XXXX`, `ADV-XXXX`, `RCV-XXXX`, `SHF-XXXX`, `OT-XXXX`, `LV-XXXX`, `IMP-XXXX`, `SCH-XXXX`, `PR-YYYYMM-XXXX` |
-| Default Backup Folder | `backups/` |
+| Sequence Codes | `RPP-XXXX`, `SAL-XXXX`, `REV-XXXX`, `ADV-XXXX`, `RCV-XXXX`, `SHF-XXXX`, `OT-XXXX`, `LV-XXXX`, `IMP-XXXX`, `SCH-XXXX`, `PR-YYYYMM-XXXX`, `PS-XXXX` |
+| Default Backup / Archive Folders | `backups/`, `archive/` (configurable) |
 | Password Hashing | Python stdlib `hashlib.scrypt` with random 16-byte salt |
 
 ---
@@ -90,6 +90,16 @@ Desktop payroll management application built with **Python 3.12**, **PySide6**, 
 - **11 Payroll Reports** (Excel `.xlsx`, PDF `.pdf`, and Print): Monthly Payroll Register, Employee Salary Statement, Department-wise Payroll Summary, Gross Salary, Net Salary, Deduction, Overtime Payment, LOP, Advance Recovery, Employer Contribution, and Payroll Status.
 - **Strictly excluded from Phase 5:** Payslip PDF design/bulk distribution, bank salary transfer files, direct bank integration, automated email distribution, TDS annual tax computation, and Form 16 generation (Phases 6+).
 
+### Phase 6: Payslip Generation, Salary Reports & Payroll Documents
+- **Company Payslip Settings**: Administrator-configured company name, address, logo upload, phone, email, payslip title, currency symbol, authorized signatory name/designation, footer text, paper size (`A4` / `LETTER`), configurable local archive folder, and employer contribution visibility toggle.
+- **Individual Payslip Generation (`PS-XXXX`) & Preview/Print**: Side-by-side earnings/deductions layout, attendance summary, Indian Rupee amount in words (`paise_to_words`), signatory block, generation date & version. HTML preview with direct Qt print dialog. Uses ReportLab (`Rs. ` prefix in built-in Helvetica PDF font for cross-platform compatibility).
+- **Bulk Payslip Generation**: Filter by month/year/department, progress bar, succeeded/failed counters, retry failed button, individual PDFs archived under `<archive>/<FY>/<YYYY-MM>/<EMP_CODE>/Payslip_<CODE>_<YYYYMM>_v<V>.pdf`, plus optional combined multi-page PDF. **Strictly restricted to `Finalized` or `Paid` payroll runs** — never Draft or unapproved.
+- **Payslip History & Document Archive**: Filter by year, month, Indian financial year (`FY2026-27`), department, latest-only flag, and employee/code search. Preserves older versions (`is_latest = 0`) when payroll is reopened and revised (`v1`, `v2`, ...). Reopen/recalculate preserves historical payslip snapshots via nullable `ON DELETE SET NULL` foreign keys.
+- **Salary Payment Register**: Tracks `Pending`, `Paid`, `Failed`, and `Cancelled` payments independently of payslip generation (**never auto-marks Paid on payslip generation; never initiates actual bank transfers**). Supports sync from finalized payroll (defaulting to `PayrollSettings.default_payment_mode_id`), individual & bulk status updates, Cash/Bank modes, and unique transaction reference enforcement.
+- **Bank Salary Transfer Export**: Securely stores employee bank details locally, displays **masked account numbers and IFSC (`****1234`)** in normal UI screens, and **never logs raw account numbers or IFSC in audit logs**. Supports admin-configurable Excel (`.xlsx`) and CSV column-mapping templates (generic defaults only — no invented bank-specific upload format).
+- **12 Management Reports** (period, department, and employee filters; Excel `.xlsx`, PDF `.pdf`, and Print): Monthly Salary Summary, Employee Salary Statement, Department-wise Salary Summary, Annual Salary Summary, Salary Payment Register, Pending Salary Payment, Paid Salary, Failed Payment, Overtime Payment Summary, Advance Recovery Summary, Employee Deduction Summary, and Employer Contribution Summary.
+- **Strictly excluded from Phase 6:** Windows EXE packaging via PyInstaller (Phase 7), actual bank API transfers, automated email distribution, TDS annual tax computation, and Form 16 generation.
+
 ---
 
 ## Installation & Launch
@@ -137,7 +147,7 @@ pytest -v
 
 ### Test Environment Note
 
-- Automated tests (**78 passed**) and offscreen PySide6 UI screenshot checks were executed on **Linux (Python 3.12.16, PySide6 6.12.1, OpenPyXL 3.1.5, ReportLab 5.2.0, pytest 9.2.0, SQLite 3.45.1)**.
+- Automated tests (**85 passed**) and offscreen PySide6 UI screenshot checks (+ sample A4 PDF visual check) were executed on **Linux (Python 3.12.16, PySide6 6.12.1, OpenPyXL 3.1.5, ReportLab 5.2.0, pytest 9.2.0, SQLite 3.45.1)**.
 - **Testing has not yet been performed on Windows.** Please validate launch, fonts, dialogs, printing, Excel/PDF exports, and backup/restore paths on the target Windows workstation.
 
 ---
@@ -166,12 +176,13 @@ pytest -v
 - Database: `PayrollPro/data/payroll_pro.db` (created & migrated automatically on launch)
 - Manual backups: `PayrollPro/backups/payroll_pro_backup_YYYYMMDD_HHMMSS.db`
 - Pre-restore safety backups: `PayrollPro/backups/payroll_pro_pre_restore_YYYYMMDD_HHMMSS.db`
+- Archived payslips: `PayrollPro/archive/<FY>/<YYYY-MM>/<EMP_CODE>/Payslip_<CODE>_<YYYYMM>_v<V>.pdf` (configurable)
+- Bank transfer exports: saved to user-selected path (`exports/` gitignored if saved inside project)
 
-Both `data/` and `backups/` are excluded from Git via `.gitignore`.
+`data/`, `backups/`, `archive/`, and `exports/` are all excluded from Git via `.gitignore`.
 
 ---
 
 ## Planned Future Phases
 
-- **Phase 6**: Payslips (ReportLab PDF), Excel registers & cash/bank finalisation
-- **Phase 7**: Full Windows testing & PyInstaller EXE packaging
+- **Phase 7**: Full Windows workstation testing & PyInstaller EXE packaging

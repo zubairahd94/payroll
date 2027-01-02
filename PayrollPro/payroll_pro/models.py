@@ -856,3 +856,116 @@ class PayrollHistoryEntry:
     actor_username: str
     created_at: str
 
+
+# ---------------------------------------------------------------------------
+# Phase 6: Payslips, Document Archive, Salary Payments & Bank Transfer Export
+# ---------------------------------------------------------------------------
+
+
+def mask_account_number(account_number: str) -> str:
+    """Mask bank account number keeping only the last 4 digits visible."""
+    clean = (account_number or "").strip()
+    if not clean:
+        return ""
+    if len(clean) <= 4:
+        return "*" * len(clean)
+    return "*" * (len(clean) - 4) + clean[-4:]
+
+
+@dataclass(frozen=True)
+class PayslipSettings:
+    company_name: str
+    company_address: str
+    company_logo_path: str
+    company_phone: str
+    company_email: str
+    payslip_title: str
+    currency_symbol: str
+    signatory_name: str
+    signatory_designation: str
+    footer_text: str
+    archive_dir: str
+    paper_size: str  # A4 | LETTER
+    show_employer_contrib: bool
+    updated_by: int | None
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class EmployeeBankDetail:
+    id: int
+    employee_id: int
+    emp_code: str
+    employee_name: str
+    department_name: str
+    account_holder_name: str
+    bank_name: str
+    account_number: str  # raw value only for authorized bank export; UI shows masked_account_number
+    ifsc_code: str
+    branch: str
+    updated_at: str
+
+    @property
+    def masked_account_number(self) -> str:
+        return mask_account_number(self.account_number)
+
+
+@dataclass(frozen=True)
+class BankExportTemplate:
+    id: int
+    template_name: str
+    file_format: str  # EXCEL | CSV
+    columns: tuple[tuple[str, str], ...]  # (output_header, source_field_key)
+    is_default: bool
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class PayslipRecord:
+    id: int
+    payslip_code: str
+    payroll_record_id: int | None
+    run_id: int
+    run_code: str
+    employee_id: int
+    emp_code: str
+    employee_name: str
+    department_name: str
+    designation: str
+    period_year: int
+    period_month: int
+    financial_year: str
+    version: int
+    is_latest: bool
+    gross_earnings_paise: int
+    total_deductions_paise: int
+    net_salary_paise: int
+    file_path: str
+    sha256: str
+    generated_by_name: str
+    generated_at: str
+    remarks: str
+
+
+@dataclass(frozen=True)
+class SalaryPaymentRecord:
+    id: int
+    payroll_record_id: int | None
+    employee_id: int
+    emp_code: str
+    employee_name: str
+    department_name: str
+    period_year: int
+    period_month: int
+    net_salary_paise: int
+    payment_mode_id: int | None
+    payment_mode_name: str
+    payment_date: str | None
+    transaction_reference: str
+    status: str  # Pending | Paid | Failed | Cancelled
+    remarks: str
+    updated_by_name: str
+    created_at: str
+    updated_at: str
+
+

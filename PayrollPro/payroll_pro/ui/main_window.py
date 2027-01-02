@@ -46,10 +46,16 @@ from payroll_pro.ui.pages.overtime_page import OvertimePage
 from payroll_pro.ui.pages.payroll_processing_page import PayrollProcessingPage
 from payroll_pro.ui.pages.payroll_register_page import PayrollRegisterPage
 from payroll_pro.ui.pages.payroll_settings_page import PayrollSettingsPage
+from payroll_pro.ui.pages.bank_export_page import BankExportPage
+from payroll_pro.ui.pages.bulk_payslip_page import BulkPayslipPage
+from payroll_pro.ui.pages.payment_register_page import PaymentRegisterPage
+from payroll_pro.ui.pages.payslip_generation_page import PayslipGenerationPage
+from payroll_pro.ui.pages.payslip_history_page import PayslipHistoryPage
+from payroll_pro.ui.pages.payslip_settings_page import PayslipSettingsPage
 from payroll_pro.ui.pages.phase3_reports_page import Phase3ReportsPage
 from payroll_pro.ui.pages.phase4_reports_page import Phase4ReportsPage
 from payroll_pro.ui.pages.phase5_reports_page import Phase5ReportsPage
-from payroll_pro.ui.pages.placeholder_page import PlaceholderPage
+from payroll_pro.ui.pages.phase6_reports_page import Phase6ReportsPage
 from payroll_pro.ui.pages.roles_page import RolesPage
 from payroll_pro.ui.pages.salary_revision_page import SalaryRevisionPage
 from payroll_pro.ui.pages.salary_structure_page import SalaryStructurePage
@@ -111,14 +117,20 @@ class MainWindow(QMainWindow):
             NavItem("advance_schedules", "Recovery Schedules", "Payroll  /  Advance Schedules", "clock", "MONTHLY PAYROLL", Permission.PAYROLL_VIEW),
             NavItem("payroll_settings", "Payroll Settings", "Payroll  /  Settings & Statutory", "shield", "MONTHLY PAYROLL", Permission.PAYROLL_VIEW),
             NavItem("phase5_reports", "Payroll Reports", "Payroll  /  Reports & Exports", "file_text", "MONTHLY PAYROLL", Permission.PAYROLL_VIEW),
+            # Phase 6 active modules
+            NavItem("payslip_generation", "Payslip Generation", "Payslips  /  Individual Payslips", "file_text", "PAYSLIPS & DOCUMENTS", Permission.PAYSLIP_VIEW),
+            NavItem("bulk_payslip", "Bulk Payslip", "Payslips  /  Bulk Generation", "file_text", "PAYSLIPS & DOCUMENTS", Permission.PAYSLIP_VIEW),
+            NavItem("payslip_history", "Payslip History", "Payslips  /  History & Archive", "audit", "PAYSLIPS & DOCUMENTS", Permission.PAYSLIP_VIEW),
+            NavItem("payment_register", "Salary Payment Register", "Payslips  /  Payment Register", "wallet", "PAYSLIPS & DOCUMENTS", Permission.PAYSLIP_VIEW),
+            NavItem("bank_export", "Bank Transfer Export", "Payslips  /  Bank Export", "database", "PAYSLIPS & DOCUMENTS", Permission.PAYSLIP_VIEW),
+            NavItem("phase6_reports", "Management Reports", "Payslips  /  Management Reports", "file_text", "PAYSLIPS & DOCUMENTS", Permission.REPORTS_VIEW),
+            NavItem("payslip_settings", "Payslip Settings", "Payslips  /  Branding & Archive", "shield", "PAYSLIPS & DOCUMENTS", Permission.PAYSLIP_VIEW),
             # Administration
             NavItem("users", "User Management", "Administration  /  Users", "users", "ADMINISTRATION", Permission.USERS_VIEW, shortcut="Alt+2"),
             NavItem("roles", "Roles & Permissions", "Administration  /  Roles", "shield", "ADMINISTRATION", Permission.ROLES_VIEW, shortcut="Alt+3"),
             NavItem("audit", "Audit Logs", "Administration  /  Audit Logs", "audit", "ADMINISTRATION", Permission.AUDIT_VIEW, shortcut="Alt+4"),
             NavItem("backup", "Backup & Restore", "Administration  /  Backup", "database", "ADMINISTRATION", Permission.BACKUP_CREATE, shortcut="Alt+5"),
             NavItem("password", "Change Password", "Administration  /  Password", "key", "ADMINISTRATION", Permission.PASSWORD_CHANGE_OWN, shortcut="Alt+6"),
-            # Upcoming Phase 6 placeholder
-            NavItem("reports", "Payslips & Reports", "Upcoming  /  Phase 6", "file_text", "UPCOMING MODULES", phase_tag="P6"),
         ]
         self._nav_meta = {item.key: item for item in self._nav_items}
         self._nav_buttons: dict[str, QPushButton] = {}
@@ -320,17 +332,13 @@ class MainWindow(QMainWindow):
         self._pages["advance_schedules"] = AdvanceSchedulesPage(self._ctx)
         self._pages["payroll_settings"] = PayrollSettingsPage(self._ctx)
         self._pages["phase5_reports"] = Phase5ReportsPage(self._ctx)
-        self._pages["reports"] = PlaceholderPage(
-            "Payslips, Reports & Cash/Bank Finalisation",
-            "Phase 6",
-            "file_text",
-            "Printable PDF payslips, Excel payroll registers, and final payout sheets.",
-            [
-                "PDF payslips (ReportLab) and bulk monthly printing",
-                "Excel exports (OpenPyXL) for salary sheets and bank transfer files",
-                "Cash vs bank finalisation summary and period lock",
-            ],
-        )
+        self._pages["payslip_generation"] = PayslipGenerationPage(self._ctx)
+        self._pages["bulk_payslip"] = BulkPayslipPage(self._ctx)
+        self._pages["payslip_history"] = PayslipHistoryPage(self._ctx)
+        self._pages["payment_register"] = PaymentRegisterPage(self._ctx)
+        self._pages["bank_export"] = BankExportPage(self._ctx)
+        self._pages["phase6_reports"] = Phase6ReportsPage(self._ctx)
+        self._pages["payslip_settings"] = PayslipSettingsPage(self._ctx)
 
         for page in self._pages.values():
             self._stack.addWidget(page)

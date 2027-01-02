@@ -42,6 +42,12 @@ class Permission:
     PAYROLL_FINALIZE = "payroll.finalize"
     PAYROLL_SETTINGS_MANAGE = "payroll.settings"
     PAYROLL_REOPEN = "payroll.reopen"
+    PAYSLIP_VIEW = "payslip.view"
+    PAYSLIP_GENERATE = "payslip.generate"
+    PAYSLIP_SETTINGS_MANAGE = "payslip.settings"
+    PAYMENTS_MANAGE = "payments.manage"
+    BANK_DETAILS_MANAGE = "bank.manage"
+    BANK_EXPORT = "bank.export"
     REPORTS_VIEW = "reports.view"
     REPORTS_EXPORT = "reports.export"
 
@@ -77,7 +83,13 @@ PERMISSION_DEFINITIONS: tuple[PermissionDef, ...] = (
     PermissionDef(Permission.PAYROLL_FINALIZE, "Approve & Finalize Payroll", "Phase 5: Payroll", "Approve, finalize, override eligible warnings, and record payroll payments.", 5),
     PermissionDef(Permission.PAYROLL_SETTINGS_MANAGE, "Configure Payroll & Statutory", "Phase 5: Payroll", "Configure payroll settings and employee/employer statutory deduction rules.", 5),
     PermissionDef(Permission.PAYROLL_REOPEN, "Reopen Finalized Payroll", "Phase 5: Payroll", "Controlled reopening of finalized payroll with mandatory reason.", 5),
-    # Planned future phases
+    # Phase 6
+    PermissionDef(Permission.PAYSLIP_VIEW, "View Payslips & Archive", "Phase 6: Documents", "View payslip history, payment register, and management reports.", 6),
+    PermissionDef(Permission.PAYSLIP_GENERATE, "Generate Payslips", "Phase 6: Documents", "Generate, preview, print, and regenerate finalized payslip PDFs.", 6),
+    PermissionDef(Permission.PAYSLIP_SETTINGS_MANAGE, "Configure Payslips & Templates", "Phase 6: Documents", "Edit company payslip branding, archive directory, and bank export templates.", 6),
+    PermissionDef(Permission.PAYMENTS_MANAGE, "Manage Salary Payments", "Phase 6: Documents", "Record and update Cash/Bank salary payment statuses and references.", 6),
+    PermissionDef(Permission.BANK_DETAILS_MANAGE, "Manage Employee Bank Details", "Phase 6: Documents", "Store and update employee bank account details (masked in views).", 6),
+    PermissionDef(Permission.BANK_EXPORT, "Export Bank Transfer Files", "Phase 6: Documents", "Export bank salary transfer sheets to Excel or CSV.", 6),
     PermissionDef(Permission.REPORTS_VIEW, "View Reports", "Phase 6: Reports", "View salary, advance, and statutory/register reports.", 6),
     PermissionDef(Permission.REPORTS_EXPORT, "Export Reports", "Phase 6: Reports", "Export reports to Excel or PDF.", 6),
 )
@@ -93,7 +105,7 @@ ROLE_DEFINITIONS: tuple[tuple[str, str, str], ...] = (
     (
         RoleCode.PAYROLL_MANAGER,
         "Payroll Manager",
-        "Manages employees, compensation, advances, shifts, attendance approvals, reports, and backups.",
+        "Manages employees, compensation, advances, shifts, attendance approvals, payroll, payslips, and reports.",
     ),
     (
         RoleCode.DATA_ENTRY,
@@ -103,7 +115,7 @@ ROLE_DEFINITIONS: tuple[tuple[str, str, str], ...] = (
     (
         RoleCode.VIEWER,
         "Viewer",
-        "Read-only access to dashboard, permissions matrix, employees, salary, attendance, and reports.",
+        "Read-only access to dashboard, permissions matrix, employees, salary, attendance, payroll, and reports.",
     ),
 )
 
@@ -135,7 +147,12 @@ ROLE_PERMISSION_MATRIX: dict[str, frozenset[str]] = {
             Permission.PAYROLL_VIEW,
             Permission.PAYROLL_PREPARE,
             Permission.PAYROLL_FINALIZE,
-            # Future phases
+            # Phase 6
+            Permission.PAYSLIP_VIEW,
+            Permission.PAYSLIP_GENERATE,
+            Permission.PAYMENTS_MANAGE,
+            Permission.BANK_DETAILS_MANAGE,
+            Permission.BANK_EXPORT,
             Permission.REPORTS_VIEW,
             Permission.REPORTS_EXPORT,
         }
@@ -160,12 +177,12 @@ ROLE_PERMISSION_MATRIX: dict[str, frozenset[str]] = {
             Permission.PASSWORD_CHANGE_OWN,
             Permission.SETTINGS_VIEW,
             Permission.ROLES_VIEW,
-            # Phase 2, 3 & 4 (read-only)
+            # Phase 2, 3, 4, 5 & 6 (read-only)
             Permission.EMPLOYEES_VIEW,
             Permission.SALARY_VIEW,
             Permission.ATTENDANCE_VIEW,
-            # Future phases (read-only)
             Permission.PAYROLL_VIEW,
+            Permission.PAYSLIP_VIEW,
             Permission.REPORTS_VIEW,
         }
     ),

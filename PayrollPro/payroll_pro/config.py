@@ -7,8 +7,8 @@ from pathlib import Path
 
 APP_NAME = "Payroll Pro"
 APP_SUBTITLE = "Desktop Payroll Management"
-APP_VERSION = "5.0.0 (Phase 5)"
-CURRENT_PHASE = 5
+APP_VERSION = "6.0.0 (Phase 6)"
+CURRENT_PHASE = 6
 
 COMPANY_NAME = "Reliance Poly Pack"
 DEPLOYMENT_MODE = "Single Computer"
@@ -25,6 +25,7 @@ LEAVE_CODE_PREFIX = "LV-"
 IMPORT_CODE_PREFIX = "IMP-"
 PAYROLL_RUN_PREFIX = "PR-"
 ADV_SCHEDULE_PREFIX = "SCH-"
+PAYSLIP_CODE_PREFIX = "PS-"
 
 DB_FILENAME = "payroll_pro.db"
 
@@ -50,19 +51,27 @@ class AppPaths:
     data_dir: Path
     db_path: Path
     backup_dir: Path
+    archive_dir: Path | None = None
+
+    @property
+    def resolved_archive_dir(self) -> Path:
+        return self.archive_dir if self.archive_dir is not None else (self.base_dir / "archive")
 
     @classmethod
     def default(cls, base_dir: Path | None = None) -> "AppPaths":
         root = base_dir if base_dir is not None else PROJECT_ROOT
         data_dir = root / "data"
         backup_dir = root / "backups"
+        archive_dir = root / "archive"
         return cls(
             base_dir=root,
             data_dir=data_dir,
             db_path=data_dir / DB_FILENAME,
             backup_dir=backup_dir,
+            archive_dir=archive_dir,
         )
 
     def ensure_directories(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.backup_dir.mkdir(parents=True, exist_ok=True)
+        self.resolved_archive_dir.mkdir(parents=True, exist_ok=True)

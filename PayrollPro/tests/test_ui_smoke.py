@@ -61,12 +61,18 @@ def test_main_window_admin_navigates_all_pages(ctx: AppContext, admin_session) -
         "advance_schedules",
         "payroll_settings",
         "phase5_reports",
+        "payslip_generation",
+        "bulk_payslip",
+        "payslip_history",
+        "payment_register",
+        "bank_export",
+        "phase6_reports",
+        "payslip_settings",
         "users",
         "roles",
         "audit",
         "backup",
         "password",
-        "reports",
     ):
         win.navigate_to(key)
         assert win._header_title.text()
@@ -95,6 +101,13 @@ def test_main_window_viewer_gates_restricted_nav(ctx: AppContext, make_user_sess
     assert win._nav_buttons["advance_schedules"].isEnabled() is True
     assert win._nav_buttons["payroll_settings"].isEnabled() is True
     assert win._nav_buttons["phase5_reports"].isEnabled() is True
+    assert win._nav_buttons["payslip_generation"].isEnabled() is True
+    assert win._nav_buttons["bulk_payslip"].isEnabled() is True
+    assert win._nav_buttons["payslip_history"].isEnabled() is True
+    assert win._nav_buttons["payment_register"].isEnabled() is True
+    assert win._nav_buttons["bank_export"].isEnabled() is True
+    assert win._nav_buttons["phase6_reports"].isEnabled() is True
+    assert win._nav_buttons["payslip_settings"].isEnabled() is True
     assert win._nav_buttons["employee_advances"].isEnabled() is False
     assert win._nav_buttons["advance_recovery"].isEnabled() is False
     assert win._nav_buttons["roles"].isEnabled() is True
